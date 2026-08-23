@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.tmp/
+
+# Local competition artifacts
+replays/
+logs/
+runs/
+dist/
+*.tar.gz
+
+# Credentials and local configuration
+.env
+access_token
+kaggle.json
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
