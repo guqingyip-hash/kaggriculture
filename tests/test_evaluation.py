@@ -3,11 +3,19 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from scripts.evaluate import PROJECT_ROOT, build_report, report_path, summarize
+from scripts.evaluate import (
+    PROJECT_ROOT,
+    build_report,
+    materialize_git_agent,
+    report_path,
+    resolve_opponents,
+    summarize,
+)
 
 
 class EvaluationTests(unittest.TestCase):
@@ -40,6 +48,24 @@ class EvaluationTests(unittest.TestCase):
 
     def test_report_path_does_not_expose_absolute_project_path(self):
         self.assertEqual(report_path(PROJECT_ROOT / "main.py"), "main.py")
+
+    def test_builtin_opponent_does_not_need_a_snapshot(self):
+        self.assertEqual(resolve_opponents(["starter"], PROJECT_ROOT / "unused"),
+                         [("starter", "starter")])
+
+    @patch("scripts.evaluate.Path.write_text")
+    @patch("scripts.evaluate.Path.mkdir")
+    @patch("scripts.evaluate.subprocess.run")
+    def test_materializes_champion_from_exact_git_revision(
+        self, run_mock, mkdir_mock, write_mock
+    ):
+        run_mock.return_value = Mock(returncode=0, stdout="def agent(obs):\n    pass\n", stderr="")
+        snapshot = materialize_git_agent("abc123", Path("ignored-snapshots"))
+        self.assertEqual(snapshot, Path("ignored-snapshots/champion_abc123.py"))
+        command = run_mock.call_args.args[0]
+        self.assertEqual(command, ["git", "show", "abc123:main.py"])
+        mkdir_mock.assert_called_once_with(parents=True, exist_ok=True)
+        write_mock.assert_called_once_with("def agent(obs):\n    pass\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

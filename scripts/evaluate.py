@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import subprocess
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -14,6 +15,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_AGENT = PROJECT_ROOT / "main.py"
 RUNS_DIR = PROJECT_ROOT / "runs"
 BUILT_IN_OPPONENTS = ("pass", "random", "starter")
+CHAMPION_NAME = "k002_champion"
+CHAMPION_REVISION = "2bce896"
+OPPONENT_CHOICES = (*BUILT_IN_OPPONENTS, CHAMPION_NAME)
 
 
 def report_path(path: Path) -> str:
@@ -25,14 +29,50 @@ def report_path(path: Path) -> str:
         return path.name
 
 
-def play_game(agent_path: Path, opponent: str, seed: int, seat: int) -> dict[str, object]:
+def materialize_git_agent(revision: str, output_dir: Path) -> Path:
+    """Extract an immutable agent snapshot from Git into an ignored run folder."""
+
+    result = subprocess.run(
+        ["git", "show", f"{revision}:main.py"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        message = result.stderr.strip() or "unknown git error"
+        raise RuntimeError(f"Could not load champion revision {revision}: {message}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = output_dir / f"champion_{revision}.py"
+    snapshot.write_text(result.stdout, encoding="utf-8")
+    return snapshot
+
+
+def resolve_opponents(names: list[str], snapshot_dir: Path) -> list[tuple[str, str]]:
+    resolved: list[tuple[str, str]] = []
+    for name in names:
+        if name == CHAMPION_NAME:
+            path = materialize_git_agent(CHAMPION_REVISION, snapshot_dir)
+            resolved.append((name, str(path.resolve())))
+        else:
+            resolved.append((name, name))
+    return resolved
+
+
+def play_game(
+    agent_path: Path,
+    opponent_name: str,
+    opponent_spec: str,
+    seed: int,
+    seat: int,
+) -> dict[str, object]:
     env = make(
         "kaggriculture",
         configuration={"episodeSteps": 720, "seed": seed},
         debug=False,
     )
     agent_spec = str(agent_path.resolve())
-    agents = [agent_spec, opponent] if seat == 0 else [opponent, agent_spec]
+    agents = [agent_spec, opponent_spec] if seat == 0 else [opponent_spec, agent_spec]
     started = time.perf_counter()
     env.run(agents)
     elapsed = time.perf_counter() - started
@@ -43,7 +83,7 @@ def play_game(agent_path: Path, opponent: str, seed: int, seat: int) -> dict[str
     own_score = float(own.reward or 0.0)
     rival_score = float(rival.reward or 0.0)
     return {
-        "opponent": opponent,
+        "opponent": opponent_name,
         "seed": seed,
         "seat": seat,
         "score": own_score,
@@ -93,7 +133,7 @@ def build_report(records: list[dict[str, object]], metadata: dict[str, object]) 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--agent", type=Path, default=DEFAULT_AGENT)
-    parser.add_argument("--opponents", nargs="+", choices=BUILT_IN_OPPONENTS,
+    parser.add_argument("--opponents", nargs="+", choices=OPPONENT_CHOICES,
                         default=list(BUILT_IN_OPPONENTS))
     parser.add_argument("--seeds", type=int, default=3)
     parser.add_argument("--start-seed", type=int, default=42)
@@ -105,9 +145,11 @@ def main() -> None:
     if not args.agent.is_file():
         parser.error(f"agent file does not exist: {args.agent}")
 
+    snapshot_dir = RUNS_DIR / "opponents"
+    opponents = resolve_opponents(args.opponents, snapshot_dir)
     records = [
-        play_game(args.agent, opponent, seed, seat)
-        for opponent in args.opponents
+        play_game(args.agent, opponent_name, opponent_spec, seed, seat)
+        for opponent_name, opponent_spec in opponents
         for seed in range(args.start_seed, args.start_seed + args.seeds)
         for seat in (0, 1)
     ]

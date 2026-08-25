@@ -50,6 +50,11 @@ Run the K-003 official opponent-pool evaluation:
 The evaluator tests every requested opponent in both seats and writes a
 timestamped JSON report under the ignored local `runs/` directory.
 
+Compare a challenger against the immutable K-002 champion stored at Git
+revision `2bce896`:
+
+    python scripts/evaluate.py --opponents k002_champion --seeds 5
+
 ## Project rules
 
 - Never commit Kaggle credentials or API tokens.

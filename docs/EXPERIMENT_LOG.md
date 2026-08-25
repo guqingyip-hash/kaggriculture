@@ -66,3 +66,20 @@
 Per-opponent mean scores were 5895.0 against `pass`, 5909.67 against
 `random`, and 6037.67 against `starter`. The shared dynamic market means an
 opponent can affect our revenue even though farms themselves are separate.
+
+## 2026-08-25 - Frozen champion fairness check
+
+| Field | Value |
+|---|---|
+| Challenger | current `main.py`, unchanged from K-002 |
+| Champion | `main.py` extracted from Git revision `2bce896` |
+| Seeds | 42, 43, 44 |
+| Seats | 0 and 1 |
+| Games | 6 |
+| Completion | 6/6 DONE |
+| Win/loss/tie | 0/0/6 |
+| Mean score difference | 0.0 |
+| Decision | Paired evaluation is symmetric and ready for genuine challengers |
+
+Scores varied across seeds, but both identical policies received exactly the
+same score within every paired game. This is the expected fairness result.
