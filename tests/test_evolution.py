@@ -14,6 +14,7 @@ from scripts.evolve_policy import (
     crossover,
     mutate,
     repair,
+    robust_fitness,
     to_policy,
 )
 from experiment_agents.ga_smoke_candidate import GA_SMOKE_POLICY
@@ -45,6 +46,14 @@ class EvolutionTests(unittest.TestCase):
                          ["CARROT", "WHEAT"])
         self.assertEqual([plan.target_plots for plan in GA_SMOKE_POLICY.crops], [4, 4])
         self.assertEqual([plan.harvest_age_days for plan in GA_SMOKE_POLICY.crops], [3, 2])
+
+    def test_robust_fitness_penalizes_a_brittle_policy(self):
+        stable = robust_fitness([60.0] * 10)
+        brittle = robust_fitness([-300.0, -300.0] + [160.0] * 8)
+
+        self.assertGreater(brittle["mean_difference"], stable["mean_difference"])
+        self.assertLess(brittle["fitness"], stable["fitness"])
+        self.assertEqual(brittle["worst_20pct_mean_difference"], -300.0)
 
 
 if __name__ == "__main__":

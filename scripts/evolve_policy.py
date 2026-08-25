@@ -21,6 +21,8 @@ from scripts.evaluate import RUNS_DIR, resolve_opponents
 
 SEASON_LAST_DAY = 29
 PRIORITIES = ("WHEAT_FIRST", "CARROT_FIRST")
+P10_WEIGHT = 0.5
+WORST_20_WEIGHT = 0.5
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,34 @@ def percentile(values: list[float], quantile: float) -> float:
     return ordered[index]
 
 
+def robust_fitness(differences: list[float]) -> dict[str, float]:
+    """Score a policy while explicitly charging it for lower-tail losses."""
+    if not differences:
+        return {
+            "fitness": 0.0,
+            "mean_difference": 0.0,
+            "p10_difference": 0.0,
+            "worst_20pct_mean_difference": 0.0,
+        }
+
+    ordered = sorted(differences)
+    tail_size = max(1, (len(ordered) + 4) // 5)
+    mean_difference = mean(differences)
+    p10_difference = percentile(differences, 0.1)
+    worst_20pct_mean_difference = mean(ordered[:tail_size])
+    fitness = (
+        mean_difference
+        + P10_WEIGHT * p10_difference
+        + WORST_20_WEIGHT * worst_20pct_mean_difference
+    )
+    return {
+        "fitness": round(fitness, 4),
+        "mean_difference": round(mean_difference, 2),
+        "p10_difference": round(p10_difference, 2),
+        "worst_20pct_mean_difference": round(worst_20pct_mean_difference, 2),
+    }
+
+
 def evaluate_genome(
     genome: Genome,
     opponent_specs: list[tuple[str, str]],
@@ -143,14 +173,11 @@ def evaluate_genome(
                 wins += difference > 0
                 non_losses += difference >= 0
 
-    p10_difference = percentile(differences, 0.1)
-    fitness = mean(differences) + 0.25 * p10_difference
+    risk_metrics = robust_fitness(differences)
     return {
-        "fitness": round(fitness, 4),
+        **risk_metrics,
         "games": len(scores),
         "mean_score": round(mean(scores), 2),
-        "mean_difference": round(mean(differences), 2),
-        "p10_difference": round(p10_difference, 2),
         "win_rate": round(wins / len(scores), 4),
         "non_loss_rate": round(non_losses / len(scores), 4),
     }
@@ -268,6 +295,10 @@ def main() -> None:
             "population_size": args.population,
             "generations": args.generations,
             "mutation_rate": args.mutation_rate,
+            "fitness_formula": (
+                "mean_difference + 0.5 * p10_difference + "
+                "0.5 * worst_20pct_mean_difference"
+            ),
         },
         "best_genome": asdict(best),
         "training_result": training_result,

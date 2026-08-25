@@ -83,14 +83,17 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 - Genome: crop plot counts, harvest ages, planting stop days, and crop priority.
 - Repair: 2 to 8 total plots, legal crop harvest windows, and harvest before the
   end of the season.
-- Fitness: mean score difference plus 0.25 times score-difference P10.
+- Original smoke-search fitness: mean score difference plus 0.25 times
+  score-difference P10.
+- Revised robust fitness: mean score difference plus 0.5 times P10 difference
+  plus 0.5 times the worst-20% mean difference.
 - Training seeds and held-out seeds are disjoint.
 - The current submission policy is not replaced by a smoke-search winner.
 - Candidate evaluations fail immediately on captured agent stderr.
 
 ## K-004 progress
 
-Progress: 60%.
+Progress: 75%.
 
 1. Complete: mixed-variable genome, legal-value repair, crossover, mutation,
    tournament selection, elitism, and evaluation caching.
@@ -99,6 +102,11 @@ Progress: 60%.
    games against three frozen opponents.
 4. Finding: the candidate raises win rate and mean score difference, but its
    lower-tail risk is substantially worse, so it was not promoted.
-5. Next: revise fitness to penalize tail losses more strongly and run several
-   independent searches rather than trusting one EA seed.
-6. Pending: final matched validation of finalists and promotion decision.
+5. Complete: revise fitness to penalize P10 and worst-20% losses explicitly,
+   with a unit test showing that a high-mean brittle policy ranks below a stable
+   policy.
+6. Complete: three independent searches produced three stronger held-out
+   candidates and a recurring four-wheat-plot structure.
+7. Next: freeze the two strongest robust finalists and compare them with the
+   baseline on a larger untouched-seed matched final.
+8. Pending: promotion decision and K-004 closeout.

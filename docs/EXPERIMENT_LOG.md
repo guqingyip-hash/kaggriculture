@@ -188,3 +188,25 @@ opponent, where its difference P10 is -548.2. The result validates that the EA
 can discover a meaningfully different strategy, but also shows that the current
 fitness underweights tail risk. Keep the candidate for analysis and use a more
 robust objective plus repeated independent searches in the next K-004 step.
+
+## 2026-08-25 - K-004 repeated robust-fitness searches
+
+Three independent GA runs used EA seeds 3101, 3102, and 3103. Each run used a
+population of 5 for 3 generations, training seeds 100 and 101, and held-out
+seeds 1000 through 1002. The revised fitness was:
+
+`mean difference + 0.5 * P10 difference + 0.5 * worst-20% mean difference`.
+
+| EA seed | Winning genome summary | Held-out fitness | Mean diff | P10 diff | Worst-20% diff |
+|---:|---|---:|---:|---:|---:|
+| 3101 | W4/C4, ages 3/3, carrot-first | 504.64 | +521.39 | +42 | -75.50 |
+| 3102 | W4/C2, ages 4/2, wheat-first | 845.74 | +657.61 | +263 | +113.25 |
+| 3103 | W4/C4, ages 2/3, carrot-first | 913.92 | +828.67 | +111 | +59.50 |
+| baseline | W2/C2, ages 4/3, wheat-first | 129.53 | +221.78 | -18 | -166.50 |
+
+All three winners used four wheat plots, while crop allocation, harvest ages,
+and priority still varied. This is evidence that the search is finding useful
+structure, but not evidence of a unique optimum. Held-out results contain only
+18 games per finalist and all three searches share the same train/holdout seed
+sets. Decision: advance the 3102 and 3103 winners to a larger untouched-seed
+matched final; do not change the submission policy yet.
