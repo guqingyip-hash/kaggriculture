@@ -96,7 +96,7 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 
 ## K-005 progress
 
-Progress: 30%.
+Progress: 45%.
 
 1. Complete: verify hiring, lifecycle, inventory, and action-order rules from
    the installed environment source.
@@ -105,9 +105,11 @@ Progress: 30%.
    shared seed budgets, and over-planting protection.
 4. Complete: one-hand smoke comparison over 120 total games; the challenger
    improved both average and lower-tail results without agent errors.
-5. Next: add task-utilization diagnostics and compare zero, one, and two hands
-   on untouched seeds.
-6. Pending: add worker parameters to the EA genome and perform promotion-grade
+5. Complete: compare zero, one, and two hands over 270 games on untouched
+   seeds; two hands lead on mean, P10, and worst-20% aggregate metrics.
+6. Next: add per-unit PASS rates and useful-action diagnostics, then inspect
+   the two-hand policy's lowest-score games.
+7. Pending: add worker parameters to the EA genome and perform promotion-grade
    validation.
 
 ## K-004 protocol

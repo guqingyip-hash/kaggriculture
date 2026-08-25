@@ -11,6 +11,7 @@ from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, CropPlan, agent,
                   FarmPolicy, agent_with_policy, assign_unit_actions, fibonacci_hire_cost,
                   shed_access_positions, should_hire)
 from experiment_agents.one_hand_challenger import ONE_HAND_POLICY
+from experiment_agents.two_hand_challenger import TWO_HAND_POLICY
 
 
 def plant(planted_day=0, watered=False, yield_units=1):
@@ -112,6 +113,21 @@ class AgentContractTests(unittest.TestCase):
         obs["farms"][0]["hires_today"] = 0
         action = agent_with_policy(obs, ONE_HAND_POLICY)
         self.assertEqual(action["market"][0], ["HIRE"])
+
+    def test_two_hand_challenger_requests_both_hires_atomically(self):
+        obs = observation(tiles=[[None]], farmer=(0, 0), money=3000)
+        obs["farms"][0]["hires_today"] = 0
+        action = agent_with_policy(obs, TWO_HAND_POLICY)
+        self.assertEqual(action["market"][:2], [["HIRE"], ["HIRE"]])
+
+    def test_two_hand_challenger_keeps_cash_reserve_for_all_hires(self):
+        obs = observation(tiles=[[None]], farmer=(0, 0), money=501)
+        obs["farms"][0]["hires_today"] = 0
+        action = agent_with_policy(obs, TWO_HAND_POLICY)
+        self.assertEqual(
+            [order for order in action["market"] if order == ["HIRE"]],
+            [["HIRE"]],
+        )
 
     def test_waters_current_wheat_before_harvesting(self):
         action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))

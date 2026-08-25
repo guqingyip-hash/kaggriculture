@@ -290,11 +290,17 @@ def market_actions(
 ) -> list[Action]:
     actions: list[Action] = []
     remaining_money = int(money)
-    if should_hire(
-        money=money, hires_today=hires_today, day=day, hour=hour, policy=policy
+    planned_hires = int(hires_today)
+    while should_hire(
+        money=remaining_money,
+        hires_today=planned_hires,
+        day=day,
+        hour=hour,
+        policy=policy,
     ):
         actions.append(["HIRE"])
-        remaining_money -= fibonacci_hire_cost(hires_today)
+        remaining_money -= fibonacci_hire_cost(planned_hires)
+        planned_hires += 1
 
     for plan in policy.crops:
         stored = int(shed.get(plan.crop, 0))

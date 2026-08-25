@@ -258,3 +258,27 @@ consistent across mean and lower-tail metrics, but 60 games against the existing
 frozen pool are not sufficient for immediate default-policy promotion. Next,
 inspect task utilization and compare zero, one, and two hands on untouched
 seeds before expanding the EA genome.
+
+## 2026-08-25 - K-005 zero/one/two-hand comparison
+
+The three policies used the same crop plan and scheduler. Only the maximum
+daily hand count changed. Untouched seeds 5000 through 5014, both seats, and
+three frozen opponents produced 90 games per policy and 270 games total.
+
+| Metric | 0 hands | 1 hand | 2 hands |
+|---|---:|---:|---:|
+| Win rate | 95.56% | 100% | 100% |
+| Mean score | 6592.22 | 6805.12 | 7295.36 |
+| Minimum score | 5794 | 6019 | 5883 |
+| Absolute-score P10 | 6237.2 | 6405.1 | 6690.9 |
+| Worst-20% mean score | 6192.11 | 6341.78 | 6576.89 |
+| Mean score difference | +816.22 | +1131.23 | +1750.71 |
+| Score-difference P10 | +253.0 | +681.4 | +1197.7 |
+| Worst-20% mean difference | +258.28 | +653.94 | +1172.06 |
+| Agent-error turns | 0 | 0 | 0 |
+
+Decision: two hands advance as the leading challenger. The second hand has a
+large positive marginal effect on average and aggregate lower-tail metrics, so
+the six-plot workload is not yet saturated. However, its minimum observed score
+is lower than the one-hand minimum. Do not promote before measuring per-unit
+PASS rates, useful action counts, and inspecting low-score games.
