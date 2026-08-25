@@ -65,9 +65,9 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
    official built-in opponents (`pass`, `random`, `starter`).
 2. Complete: freeze K-002 at Git revision `2bce896` and support
    challenger-vs-champion paired comparisons.
-3. Next: add representative crop policies and a stronger custom opponent
-   pool.
-4. Pending: add lower-tail statistics and controlled strategy comparisons.
+3. Complete: add controlled `wheat4`, `carrot4`, and `mixed2x2` crop policies.
+4. Next: add a stronger custom opponent pool and lower-tail statistics before
+   promoting `mixed2x2` to the submission agent.
 
 ## Research extensions
 

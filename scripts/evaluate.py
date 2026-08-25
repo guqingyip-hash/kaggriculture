@@ -3,6 +3,7 @@
 import argparse
 import json
 import subprocess
+import sys
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -12,6 +13,8 @@ from statistics import mean, median
 from kaggle_environments import make
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 DEFAULT_AGENT = PROJECT_ROOT / "main.py"
 RUNS_DIR = PROJECT_ROOT / "runs"
 BUILT_IN_OPPONENTS = ("pass", "random", "starter")
@@ -82,6 +85,23 @@ def play_game(
     rival = final_step[1 - seat]
     own_score = float(own.reward or 0.0)
     rival_score = float(rival.reward or 0.0)
+    agent_error_turns = sum(
+        bool(turn_logs[seat].get("stderr", ""))
+        for turn_logs in env.logs
+        if isinstance(turn_logs, list) and len(turn_logs) > seat
+    )
+    if agent_error_turns:
+        first_error = next(
+            turn_logs[seat]["stderr"]
+            for turn_logs in env.logs
+            if isinstance(turn_logs, list)
+            and len(turn_logs) > seat
+            and turn_logs[seat].get("stderr", "")
+        )
+        raise RuntimeError(
+            f"Agent failed in {agent_error_turns} turn(s) against {opponent_name}:\n"
+            f"{first_error}"
+        )
     return {
         "opponent": opponent_name,
         "seed": seed,
@@ -91,6 +111,7 @@ def play_game(
         "score_difference": own_score - rival_score,
         "outcome": "win" if own_score > rival_score else "loss" if own_score < rival_score else "tie",
         "status": str(own.status),
+        "agent_error_turns": agent_error_turns,
         "elapsed_seconds": round(elapsed, 6),
     }
 
@@ -105,6 +126,7 @@ def summarize(records: list[dict[str, object]]) -> dict[str, object]:
     return {
         "games": len(records),
         "completed": sum(record["status"] == "DONE" for record in records),
+        "agent_error_turns": sum(int(record.get("agent_error_turns", 0)) for record in records),
         "wins": wins,
         "losses": losses,
         "ties": ties,

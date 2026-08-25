@@ -83,3 +83,26 @@ opponent can affect our revenue even though farms themselves are separate.
 
 Scores varied across seeds, but both identical policies received exactly the
 same score within every paired game. This is the expected fairness result.
+
+## 2026-08-25 - Controlled crop-policy comparison
+
+The farming engine was generalized from wheat-specific functions to a shared
+`FarmPolicy` and `CropPlan` implementation. Navigation and task priorities were
+held constant so crop allocation was the main changed variable.
+
+| Challenger | Games | W/L/T | Mean score | Mean difference | Decision |
+|---|---:|---:|---:|---:|---|
+| `wheat4` | 10 | 0/0/10 | 5779.0 | 0.0 | Refactor control passed |
+| `carrot4` | 10 | 2/8/0 | 5527.8 | -434.4 | Reject as replacement |
+| `mixed2x2` initial | 10 | 7/3/0 | 5834.7 | +23.3 | Expand sample |
+| `mixed2x2` expanded | 40 | 27/13/0 | 6051.77 | +159.82 | Keep as promising challenger |
+
+The expanded mixed-policy experiment used seeds 42 through 61 and both seats.
+All 40 games completed with zero agent-error turns. The main submission policy
+remains `wheat4` until the mixed strategy is tested against a broader custom
+opponent pool.
+
+An initial wrapper experiment produced a false score of exactly 3000 because
+`scripts/evaluate.py` did not put the project root on Python's module path.
+Those runs were invalidated. The evaluator now fails immediately on captured
+agent stderr instead of silently including broken games in statistics.

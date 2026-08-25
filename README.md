@@ -55,6 +55,13 @@ revision `2bce896`:
 
     python scripts/evaluate.py --opponents k002_champion --seeds 5
 
+Controlled crop challengers live under `experiment_agents/`. For example:
+
+    python scripts/evaluate.py --agent experiment_agents/mixed2x2.py --opponents k002_champion --seeds 20
+
+The evaluator stops on captured agent errors, so broken wrappers cannot be
+mistaken for valid low-scoring strategies.
+
 ## Project rules
 
 - Never commit Kaggle credentials or API tokens.

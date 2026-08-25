@@ -7,12 +7,18 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import agent, shed_access_positions
+from main import CARROT_4, MIXED_2X2, agent, agent_with_policy, shed_access_positions
 
 
 def plant(planted_day=0, watered=False, yield_units=1):
     return {"kind": "PLANT", "crop": "WHEAT", "planted_day": planted_day,
             "watered_today": watered, "yield_units": yield_units}
+
+
+def crop_plant(crop, planted_day=0, watered=False, yield_units=1):
+    tile = plant(planted_day, watered, yield_units)
+    tile["crop"] = crop
+    return tile
 
 
 def observation(*, tiles, farmer, day=0, money=3000.0, seeds=0, shed=0,
@@ -74,6 +80,31 @@ class AgentContractTests(unittest.TestCase):
     def test_does_not_buy_seeds_too_late_to_harvest(self):
         action = agent(observation(tiles=[[None]], farmer=(0, 0), day=26))
         self.assertEqual(action["market"], [])
+
+    def test_carrot_policy_uses_official_crop_name_and_seed_price(self):
+        obs = observation(tiles=[[None]], farmer=(0, 0), money=80)
+        obs["private"]["seeds"] = {"CARROT": 0}
+        obs["private"]["shed"] = {"CARROT": 0}
+        action = agent_with_policy(obs, CARROT_4)
+        self.assertEqual(action["market"], [["BUY_SEED", "CARROT", 4]])
+
+    def test_carrot_policy_harvests_on_day_three_after_watering(self):
+        obs = observation(tiles=[[crop_plant("CARROT", 0, True, 4)]],
+                          farmer=(0, 0), day=3)
+        obs["private"]["seeds"] = {"CARROT": 0}
+        obs["private"]["shed"] = {"CARROT": 0}
+        action = agent_with_policy(obs, CARROT_4)
+        self.assertEqual(action["farmer"], ["HARVEST"])
+
+    def test_mixed_policy_buys_each_crop_deficit(self):
+        obs = observation(tiles=[[None]], farmer=(0, 0), money=100)
+        obs["private"]["seeds"] = {"WHEAT": 0, "CARROT": 0}
+        obs["private"]["shed"] = {"WHEAT": 0, "CARROT": 0}
+        action = agent_with_policy(obs, MIXED_2X2)
+        self.assertEqual(action["market"], [
+            ["BUY_SEED", "WHEAT", 2],
+            ["BUY_SEED", "CARROT", 2],
+        ])
 
 
 if __name__ == "__main__":
