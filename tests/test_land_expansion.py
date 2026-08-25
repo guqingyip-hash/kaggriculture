@@ -53,7 +53,7 @@ class LandExpansionTests(unittest.TestCase):
         self.assertEqual(
             sum(plan.target_plots for plan in LAND_EXPANSION_POLICY.crops), 28
         )
-        self.assertEqual(LAND_EXPANSION_POLICY.max_hands_per_day, 10)
+        self.assertEqual(LAND_EXPANSION_POLICY.max_hands_per_day, 8)
 
 
 if __name__ == "__main__":

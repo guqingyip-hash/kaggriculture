@@ -23,6 +23,10 @@ def act_with_policy(
         day=state.day,
         policy=policy,
     )
+    memory = memory_for_player(state.player)
+    opponent_crops = (
+        memory.opponent_snapshot.crops if memory.opponent_snapshot else {}
+    )
     proposed = {
         "farmer": unit_actions[0],
         "hands": unit_actions[1:],
@@ -39,6 +43,7 @@ def act_with_policy(
             market_inventory=state.market_inventory,
             carried_inventories=state.inventories,
             unlocked_quadrants=state.unlocked_quadrants,
+            opponent_crops=opponent_crops,
         ),
     }
     validated = validate_submission(

@@ -10,6 +10,9 @@ queries:
 `state`, `memory`, and `validation` are boundary services used by the
 controller. They do not import strategy orchestration.
 
+`quadrants` and `economy_model` are pure experimental services. Their policy
+switches default off until matched validation earns promotion.
+
 Higher layers may import lower layers. Lower layers must not import controllers,
 experiment wrappers, evaluation scripts, or the submission entry point.
 
@@ -51,6 +54,17 @@ explicit and avoids positional tuples with undocumented meanings.
 Owns the shared cash budget and ordered market queue: hiring, selling, animal
 and fertilizer purchasing, and seed purchasing. Unit planning does not spend
 money or emit market orders.
+
+### farm_agent.economy_model
+
+Contains side-effect-free crop-margin and land-return estimates. It may use
+public prices and public opponent crop counts, but never private opponent state.
+
+### farm_agent.quadrants
+
+Contains quadrant geometry, workload estimates, and optional worker affinity.
+Affinity is a soft routing preference behind a policy flag; the global
+scheduler remains the promoted default after the first matched experiment.
 
 ### farm_agent.state
 

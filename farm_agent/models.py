@@ -65,6 +65,8 @@ class FarmPolicy:
     animal: AnimalPlan = AnimalPlan()
     land: LandPlan = LandPlan()
     operating_cash_reserve: int = 0
+    quadrant_scheduling: bool = False
+    dynamic_crop_ranking: bool = False
 
 
 @dataclass(frozen=True)

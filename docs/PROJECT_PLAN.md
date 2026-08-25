@@ -17,6 +17,7 @@ in a Dynamic Competitive Environment
 | K-004 | Mixed-variable evolutionary strategy search | Complete |
 | K-005 | State-dependent adaptive optimization agent | Complete (not promoted) |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
+| K-008 | Economic mechanism discovery and competitive pool | Complete (v4 ready) |
 
 ## Evaluation metrics
 

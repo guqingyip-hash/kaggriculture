@@ -17,9 +17,11 @@ from .board import (
     shed_access_positions,
     structure_positions,
     unwatered_positions,
+    weed_positions,
 )
 from .models import Action, FarmPolicy, Position, Tile, UnitPlan
 from .routing import next_route_action
+from .quadrants import assign_worker_quadrants, prefer_quadrant
 from .economics import fibonacci_hire_cost, market_actions, should_hire
 
 
@@ -99,11 +101,16 @@ def plan_unit_action(
     reserved_targets: set[Position] | None = None,
     planned_plants: dict[str, int] | None = None,
     planned_builds: dict[str, int] | None = None,
+    preferred_quadrant: str | None = None,
 ) -> UnitPlan:
     reserved = reserved_targets if reserved_targets is not None else set()
     planned = planned_plants if planned_plants is not None else {}
     stored = shed if shed is not None else {}
     builds = planned_builds if planned_builds is not None else {}
+    def choose(candidates: list[Position]) -> Position | None:
+        return prefer_quadrant(
+            position, candidates, len(tiles), preferred_quadrant
+        )
     if not is_valid_position(tiles, position):
         return UnitPlan(["PASS"])
 
@@ -116,7 +123,7 @@ def plan_unit_action(
         structure_positions(tiles, animal_plan.structure, occupied=False), reserved
     )
     if carried_animal and empty_structures:
-        target = nearest(position, empty_structures)
+        target = choose(empty_structures)
         action = (["PLACE", animal_plan.animal]
                   if position == target else _route(tiles, position, target))
         return UnitPlan(action, target)
@@ -125,7 +132,7 @@ def plan_unit_action(
     carrying_wheat = int(inventory.get("WHEAT", 0)) > 0
     hungry = [p for p in animals if not tiles[p[1]][p[0]].get("fed_today", False)]
     if carrying_wheat and hungry:
-        target = nearest(position, hungry)
+        target = choose(hungry)
         return UnitPlan(["FEED"] if position == target else _route(tiles, position, target), target)
 
     carrying_fertilizer = int(inventory.get("FERTILIZER", 0)) > 0
@@ -140,11 +147,11 @@ def plan_unit_action(
         reserved,
     )
     if carrying_fertilizer and policy.fertilizer.enabled and fertilizer_targets:
-        target = nearest(position, fertilizer_targets)
+        target = choose(fertilizer_targets)
         return UnitPlan(["FERTILIZE"] if position == target else _route(tiles, position, target), target)
 
     if sum(max(0, int(amount)) for amount in inventory.values()) > 0:
-        target = nearest(position, shed_access_positions(len(tiles)))
+        target = choose(shed_access_positions(len(tiles)))
         if target is None:
             return UnitPlan(["PASS"])
         action = ["DROP"] if position == target else _route(tiles, position, target)
@@ -155,13 +162,13 @@ def plan_unit_action(
     shed_tiles = shed_access_positions(len(tiles))
     at_shed = position in shed_tiles
     if animal_plan.target_count > 0 and empty_structures and int(stored.get(animal_plan.animal, 0)) > 0:
-        target = nearest(position, shed_tiles)
+        target = choose(shed_tiles)
         return UnitPlan(["PICKUP", animal_plan.animal] if at_shed else _route(tiles, position, target), target)
     if hungry and int(stored.get("WHEAT", 0)) > 0:
-        target = nearest(position, shed_tiles)
+        target = choose(shed_tiles)
         return UnitPlan(["PICKUP", "WHEAT"] if at_shed else _route(tiles, position, target), target)
     if policy.fertilizer.enabled and fertilizer_targets and int(stored.get("FERTILIZER", 0)) > 0:
-        target = nearest(position, shed_tiles)
+        target = choose(shed_tiles)
         return UnitPlan(["PICKUP", "FERTILIZER"] if at_shed else _route(tiles, position, target), target)
 
     if position not in reserved and isinstance(current_tile, dict):
@@ -185,10 +192,7 @@ def plan_unit_action(
             ):
                 return UnitPlan(["HARVEST"], position)
 
-    target = nearest(
-        position,
-        _available(harvestable_positions(tiles, day, policy), reserved),
-    )
+    target = choose(_available(harvestable_positions(tiles, day, policy), reserved))
     if target is not None:
         return UnitPlan(_route(tiles, position, target), target)
 
@@ -200,15 +204,20 @@ def plan_unit_action(
     ):
         if current_tile is None and position not in reserved:
             return UnitPlan([f"BUILD_{animal_plan.structure}"], position)
-        target = nearest(position, _available(empty_positions(tiles), reserved))
+        target = choose(_available(empty_positions(tiles), reserved))
         if target is not None:
             return UnitPlan(_route(tiles, position, target), target)
 
-    target = nearest(
-        position,
-        _available(unwatered_positions(tiles, policy), reserved),
-    )
+    target = choose(_available(unwatered_positions(tiles, policy), reserved))
     if target is not None:
+        return UnitPlan(_route(tiles, position, target), target)
+
+    # Weeds permanently consume planting capacity until explicitly dug out.
+    weeds = _available(weed_positions(tiles), reserved)
+    if isinstance(current_tile, dict) and current_tile.get("kind") == "WEED":
+        return UnitPlan(["DIG"], position)
+    if weeds:
+        target = choose(weeds)
         return UnitPlan(_route(tiles, position, target), target)
 
     crop = next_crop_to_plant(tiles, seeds, day, policy, planned)
@@ -217,7 +226,7 @@ def plan_unit_action(
     if current_tile is None and position not in reserved:
         return UnitPlan(["PLANT", crop], position, crop)
 
-    target = nearest(position, _available(empty_positions(tiles), reserved))
+    target = choose(_available(empty_positions(tiles), reserved))
     if target is not None:
         return UnitPlan(_route(tiles, position, target), target)
     return UnitPlan(["PASS"])
@@ -235,6 +244,10 @@ def assign_unit_actions(
 ) -> list[Action]:
     ledger = SchedulingLedger.from_state(seeds, shed)
     actions: list[Action] = []
+    quadrant_assignments = (
+        assign_worker_quadrants(tiles, len(positions))
+        if policy.quadrant_scheduling else [None] * len(positions)
+    )
 
     for index, position in enumerate(positions):
         unit_plan = plan_unit_action(
@@ -248,6 +261,7 @@ def assign_unit_actions(
             reserved_targets=ledger.reserved_targets,
             planned_plants=ledger.planned_plants,
             planned_builds=ledger.planned_builds,
+            preferred_quadrant=quadrant_assignments[index],
         )
         actions.append(unit_plan.action)
         ledger.commit(unit_plan)

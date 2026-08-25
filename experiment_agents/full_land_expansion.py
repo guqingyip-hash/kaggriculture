@@ -22,6 +22,8 @@ FULL_LAND_POLICY = FarmPolicy(
         last_purchase_day=20,
     ),
     operating_cash_reserve=800,
+    quadrant_scheduling=True,
+    dynamic_crop_ranking=True,
 )
 
 

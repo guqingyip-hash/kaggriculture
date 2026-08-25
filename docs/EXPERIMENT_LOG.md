@@ -500,3 +500,62 @@ A forced four-quadrant variant is retained separately. In current tests its SE
 purchase reduced score because the 4000 cost was not recovered. The next
 research step is persistent quadrant assignment and utilization measurement,
 not unconditional land purchase.
+
+## Leaderboard 293.1 feedback and useful-work audit
+
+The first public result later settled at 293.1. This confirms that local score
+and leaderboard score are not numerically interchangeable; public performance
+must be tracked by immutable submission revision.
+
+Requested-action telemetry found severe overstaffing in the ten-hand land
+finalist: hand 10 passed 70.9% of its turns and hands 8-9 passed roughly
+67%-69%. A controlled one-seed screen produced:
+
+| Hands | Mean score | Aggregate PASS rate |
+|---:|---:|---:|
+| 4 | 27724.83 | 24.4% |
+| 6 | 28221.83 | 46.4% |
+| 8 | 30788.83 | 45.3% |
+| 10 | 28890.83 | 53.5% |
+
+Four hands were busier but missed profitable work; activity rate alone is not
+the objective. Eight hands were promoted, and `DIG` became a low-priority
+useful task after harvest and watering so weeds no longer consume capacity
+forever.
+
+The eight-hand finalist was then re-evaluated against `starter`,
+`k005_balanced`, and `k006_economic`, seeds 22500-22502, both seats: 18/18
+complete, zero errors, mean 30071.39, minimum 28599, P10 29217.3, worst-20%
+mean 29074.5, and mean difference +23493.44. Optional quadrant affinity scored
+28235.72 versus the pre-affinity 28969.72 on the earlier paired policy and was
+not promoted. It remains behind a policy flag for later deadline-aware work.
+
+## K-008 economic mechanism discovery and v4
+
+The trigger was evidence that strong players can approach 100000 coins. The
+experiment therefore screened mechanisms before tuning parameters. Under one
+matched first-round protocol, representative means were: wheat24 6759,
+carrot24 3846, tomato16 5545, strawberry16 14201, melon16 25368,
+continuous tomato/strawberry 14185, goose4 15470, cow4 26881, sheep4 27426,
+v3 30171, and a high-value melon/tomato/strawberry portfolio 31491. Four-land
+v3 scored only 25825 while two-land v3 scored 31498.
+
+Combination screening on new seeds selected the two-quadrant high-value
+portfolio: 33561.5 mean, 32590 minimum, and 32738.4 P10 over eight games. A
+melon/sheep model reached 34788 mean but fell to 24312 and was rejected as
+brittle. Adding one or two animals to the high-value portfolio also reduced
+both mean and tail performance.
+
+The opponent pool was expanded with four distinct current models: fixed
+high-value, melon/sheep, same-category supply pressure, and scarcity-seeking.
+They inspect only public rival money, land, crops, structures, animals, hands,
+and positions; rival private inventory is unavailable. On seeds 23300-23301,
+both seats, eight old/new opponents (32 games), fixed v4 scored mean 29245.94,
+minimum 21307, and P10 21661.1. V3 scored mean 28366.09, minimum 24847, and P10
+25864.5. Thus v4 is the higher-mean aggressive submission and v3 the safer
+control.
+
+A naive reactive v4 that swapped complete policies after detecting at least
+eight rival melons was rejected: mean 27776.16 and minimum 16652. Policy
+replacement stranded earlier asset commitments. Future opponent adaptation
+must change marginal investment weights, not replace the whole policy midgame.

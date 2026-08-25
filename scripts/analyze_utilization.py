@@ -20,6 +20,7 @@ from experiment_agents.balanced8_three_hands import (
 from experiment_agents.fast8_two_hands import FAST8_TWO_HANDS_POLICY
 from experiment_agents.one_hand_challenger import ONE_HAND_POLICY
 from experiment_agents.two_hand_challenger import TWO_HAND_POLICY
+from experiment_agents.land_expansion import LAND_EXPANSION_POLICY
 from farm_agent.controller import agent_with_policy
 from farm_agent.models import FarmPolicy, ROBUST_W4_C2
 from scripts.evaluate import RUNS_DIR, resolve_opponents
@@ -36,6 +37,7 @@ POLICIES = {
     "robust2": TWO_HAND_POLICY,
     "balanced3": BALANCED8_THREE_HANDS_POLICY,
     "fast2": FAST8_TWO_HANDS_POLICY,
+    "land_finalist": LAND_EXPANSION_POLICY,
 }
 
 
@@ -159,4 +161,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

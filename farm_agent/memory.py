@@ -92,6 +92,10 @@ class EpisodeMemory:
     pending_strategy: str | None = None
     pending_strategy_count: int = 0
     strategy_switches: int = 0
+    previous_own_plants: dict[tuple[int, int], str] = field(default_factory=dict)
+    crop_deaths: dict[str, int] = field(default_factory=dict)
+    land_unlock_days: dict[str, int] = field(default_factory=dict)
+    daily_money: dict[int, float] = field(default_factory=dict)
 
     def reset(self) -> None:
         self.last_step = -1
@@ -106,6 +110,10 @@ class EpisodeMemory:
         self.pending_strategy = None
         self.pending_strategy_count = 0
         self.strategy_switches = 0
+        self.previous_own_plants.clear()
+        self.crop_deaths.clear()
+        self.land_unlock_days.clear()
+        self.daily_money.clear()
 
     def confirm_strategy(
         self, desired: str, *, confirmations: int = 3, immediate: bool = False
@@ -151,6 +159,25 @@ class EpisodeMemory:
         )
         self.opponent_snapshot = current_opponent
         self.opponent_money.append(current_opponent.money)
+        player = int(obs.get("player", 0))
+        farms = obs.get("farms", [])
+        own = farms[player] if len(farms) > player else {}
+        current_plants: dict[tuple[int, int], str] = {}
+        weed_positions: set[tuple[int, int]] = set()
+        for y, row in enumerate(own.get("tiles", [])):
+            for x, tile in enumerate(row):
+                if isinstance(tile, dict) and tile.get("kind") == "PLANT":
+                    current_plants[(x, y)] = str(tile.get("crop", "UNKNOWN"))
+                elif isinstance(tile, dict) and tile.get("kind") == "WEED":
+                    weed_positions.add((x, y))
+        for position, crop in self.previous_own_plants.items():
+            if position in weed_positions:
+                self.crop_deaths[crop] = self.crop_deaths.get(crop, 0) + 1
+        self.previous_own_plants = current_plants
+        day = int(obs.get("day", 0))
+        self.daily_money[day] = float(own.get("money", 0.0))
+        for quadrant in own.get("unlocked_quadrants", []):
+            self.land_unlock_days.setdefault(str(quadrant), day)
         self.last_step = step
         self.observations += 1
 

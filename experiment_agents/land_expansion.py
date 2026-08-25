@@ -12,7 +12,7 @@ LAND_EXPANSION_POLICY = FarmPolicy(
         CropPlan("TOMATO", 4, 50, 8, 18),
         CropPlan("STRAWBERRY", 4, 100, 10, 18),
     ),
-    max_hands_per_day=10,
+    max_hands_per_day=8,
     minimum_cash_after_hire=1200,
     last_hiring_day=28,
     selling=SellingPlan(

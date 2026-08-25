@@ -57,6 +57,13 @@ def empty_positions(tiles: list[list[Tile]]) -> list[Position]:
     return positions_matching(tiles, lambda tile: tile is None)
 
 
+def weed_positions(tiles: list[list[Tile]]) -> list[Position]:
+    return positions_matching(
+        tiles,
+        lambda tile: isinstance(tile, dict) and tile.get("kind") == "WEED",
+    )
+
+
 def structure_positions(
     tiles: list[list[Tile]], structure: str, *, occupied: bool | None = None
 ) -> list[Position]:

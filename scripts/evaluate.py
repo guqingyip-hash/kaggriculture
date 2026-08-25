@@ -38,11 +38,18 @@ FROZEN_ENTRYPOINT_OPPONENTS = {
     "k006_economic": (STRONG_POOL_REVISION,
                       "experiment_agents/economic_goose.py"),
 }
+LOCAL_COMPETITIVE_OPPONENTS = {
+    "local_high_value": "experiment_agents/opponent_high_value.py",
+    "local_melon_sheep": "experiment_agents/opponent_melon_sheep.py",
+    "local_supply_pressure": "experiment_agents/opponent_supply_pressure.py",
+    "local_scarcity": "experiment_agents/opponent_scarcity.py",
+}
 OPPONENT_CHOICES = (
     *BUILT_IN_OPPONENTS,
     CHAMPION_NAME,
     *FROZEN_POLICY_OPPONENTS,
     *FROZEN_ENTRYPOINT_OPPONENTS,
+    *LOCAL_COMPETITIVE_OPPONENTS,
 )
 
 
@@ -189,6 +196,9 @@ def resolve_opponents(names: list[str], snapshot_dir: Path) -> list[tuple[str, s
             path = materialize_git_entrypoint(
                 revision, relative_entrypoint, snapshot_dir
             )
+            resolved.append((name, str(path.resolve())))
+        elif name in LOCAL_COMPETITIVE_OPPONENTS:
+            path = PROJECT_ROOT / LOCAL_COMPETITIVE_OPPONENTS[name]
             resolved.append((name, str(path.resolve())))
         else:
             resolved.append((name, name))

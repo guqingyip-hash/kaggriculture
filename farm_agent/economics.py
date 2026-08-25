@@ -6,6 +6,7 @@ emit market orders.
 
 from .board import animal_positions, crop_positions
 from .models import Action, FarmPolicy, Tile
+from .economy_model import projected_crop_profit
 
 BASE_PRODUCT_PRICES = {
     "WHEAT": 25,
@@ -74,6 +75,7 @@ def market_actions(
     market_inventory: dict[str, int] | None = None,
     carried_inventories: list[dict[str, int]] | None = None,
     unlocked_quadrants: tuple[str, ...] | list[str] = ("NW",),
+    opponent_crops: dict[str, int] | None = None,
 ) -> list[Action]:
     """Build an ordered market queue under one shared cash budget."""
     del market_inventory  # Reserved for later supply-aware EA features.
@@ -146,7 +148,20 @@ def market_actions(
                 orders.append(["BUY_PRODUCT", "FERTILIZER", quantity])
                 remaining_money -= quantity * price
 
-    for crop_plan in policy.crops:
+    crop_plans = list(policy.crops)
+    if policy.dynamic_crop_ranking:
+        crop_plans.sort(
+            key=lambda plan: projected_crop_profit(
+                plan,
+                current_price=int(current_prices.get(
+                    plan.crop, BASE_PRODUCT_PRICES.get(plan.crop, 1)
+                )),
+                remaining_days=max(0, 30 - day),
+                opponent_plots=int((opponent_crops or {}).get(plan.crop, 0)),
+            ),
+            reverse=True,
+        )
+    for crop_plan in crop_plans:
         if day > crop_plan.last_planting_day:
             continue
         deficit = max(
