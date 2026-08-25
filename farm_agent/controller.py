@@ -22,6 +22,9 @@ def act_with_policy(
         shed=state.shed,
         day=state.day,
         policy=policy,
+        prices=state.market_prices,
+        hour=state.hour,
+        task_queue=memory_for_player(state.player).task_queue,
     )
     memory = memory_for_player(state.player)
     opponent_crops = (

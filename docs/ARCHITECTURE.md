@@ -5,10 +5,11 @@
 The production code follows inward dependencies toward stable data and pure
 queries:
 
-`models -> board -> {economics, planning, routing} -> controller -> main`
+`models -> board -> {economics, planning, routing, tasks} -> controller`
 
-`state`, `memory`, and `validation` are boundary services used by the
-controller. They do not import strategy orchestration.
+`economy_model -> strategy -> optimization -> main`
+
+`state`, `memory`, `telemetry`, and `validation` are boundary services.
 
 `quadrants` and `economy_model` are pure experimental services. Their policy
 switches default off until matched validation earns promotion.
@@ -49,6 +50,12 @@ Contains decisions:
 Future task types should produce UnitPlan objects. This keeps reservations
 explicit and avoids positional tuples with undocumented meanings.
 
+### farm_agent.tasks
+
+Owns persistent task identity, deadlines, value estimates, path costs, and
+cross-hour unit assignments. It is an opt-in execution operator because global
+greedy assignment is not universally profitable.
+
 ### farm_agent.economics
 
 Owns the shared cash budget and ordered market queue: hiring, selling, animal
@@ -59,6 +66,19 @@ money or emit market orders.
 
 Contains side-effect-free crop-margin and land-return estimates. It may use
 public prices and public opponent crop counts, but never private opponent state.
+
+### farm_agent.strategy and farm_agent.optimization
+
+`strategy` generates and scores daily candidate plans without mutating the
+environment. `optimization` retains one selected plan for the day and invokes
+the normal controller. Future learned rankers may replace or blend the scoring
+function, but must not bypass action validation.
+
+### farm_agent.telemetry, farm_agent.effect_audit, farm_agent.dataset
+
+These modules form the measurement boundary: compact JSON-safe state features,
+requested-action versus observed-effect attribution, and leakage-resistant
+decision records. They do not decide competition actions.
 
 ### farm_agent.quadrants
 
@@ -94,7 +114,7 @@ and economic planners, validate the proposed submission, and record actions.
 
 ### main.py
 
-The stable entry point. It selects the default policy, exposes agent(obs), and
+The stable entry point. It selects the promoted optimizer, exposes agent(obs), and
 re-exports the old public names so evaluation and experiment wrappers remain
 compatible.
 
@@ -114,6 +134,6 @@ It should not accumulate new strategy logic.
 
 The maintainable source is now multi-file. Local evaluation must run from the
 project root so main.py can import farm_agent. Before a competition upload,
-verify whether the submission accepts a package/zip. If it requires one Python
-file, create and test a deterministic build step that bundles these modules;
-do not manually copy code back into main.py.
+run `scripts/build_submission.py`. It creates a deterministic archive, embeds a
+hash manifest, verifies every member, and executes the extracted archive in an
+isolated directory. Do not manually assemble an upload.

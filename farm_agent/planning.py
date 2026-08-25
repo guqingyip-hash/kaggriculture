@@ -23,6 +23,7 @@ from .models import Action, FarmPolicy, Position, Tile, UnitPlan
 from .routing import next_route_action
 from .quadrants import assign_worker_quadrants, prefer_quadrant
 from .economics import fibonacci_hire_cost, market_actions, should_hire
+from .tasks import PersistentTaskQueue
 
 
 def _route(tiles: list[list[Tile]], current: Position, target: Position) -> Action:
@@ -241,28 +242,54 @@ def assign_unit_actions(
     shed: dict[str, int] | None = None,
     day: int,
     policy: FarmPolicy,
+    prices: dict[str, int] | None = None,
+    hour: int = 0,
+    task_queue: PersistentTaskQueue | None = None,
 ) -> list[Action]:
     ledger = SchedulingLedger.from_state(seeds, shed)
     actions: list[Action] = []
+    global_assignments = {}
+    if policy.global_task_scheduling and task_queue is not None:
+        task_queue.refresh(
+            tiles=tiles,
+            seeds=seeds,
+            day=day,
+            hour=hour,
+            policy=policy,
+            prices=prices or {},
+        )
+        global_assignments = task_queue.assign(
+            positions=positions,
+            current_step=day * 24 + hour,
+            persistent_bonus=policy.persistent_task_bonus,
+        )
     quadrant_assignments = (
         assign_worker_quadrants(tiles, len(positions))
         if policy.quadrant_scheduling else [None] * len(positions)
     )
 
     for index, position in enumerate(positions):
-        unit_plan = plan_unit_action(
-            tiles=tiles,
-            position=position,
-            inventory=inventories[index] if index < len(inventories) else {},
-            seeds=ledger.seeds,
-            shed=ledger.shed,
-            day=day,
-            policy=policy,
-            reserved_targets=ledger.reserved_targets,
-            planned_plants=ledger.planned_plants,
-            planned_builds=ledger.planned_builds,
-            preferred_quadrant=quadrant_assignments[index],
-        )
+        task = global_assignments.get(index)
+        if task is not None:
+            unit_plan = UnitPlan(
+                task_queue.action_for(task, position=position, tiles=tiles),
+                task.target,
+                task.crop if task.kind == "PLANT" else None,
+            )
+        else:
+            unit_plan = plan_unit_action(
+                tiles=tiles,
+                position=position,
+                inventory=inventories[index] if index < len(inventories) else {},
+                seeds=ledger.seeds,
+                shed=ledger.shed,
+                day=day,
+                policy=policy,
+                reserved_targets=ledger.reserved_targets,
+                planned_plants=ledger.planned_plants,
+                planned_builds=ledger.planned_builds,
+                preferred_quadrant=quadrant_assignments[index],
+            )
         actions.append(unit_plan.action)
         ledger.commit(unit_plan)
     return actions

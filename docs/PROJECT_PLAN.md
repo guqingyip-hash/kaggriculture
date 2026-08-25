@@ -17,7 +17,7 @@ in a Dynamic Competitive Environment
 | K-004 | Mixed-variable evolutionary strategy search | Complete |
 | K-005 | State-dependent adaptive optimization agent | Complete (not promoted) |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
-| K-008 | Economic mechanism discovery and competitive pool | Complete (v4 ready) |
+| K-008 | Economic mechanism discovery and competitive pool | Complete (v4/v5 ready) |
 
 ## Evaluation metrics
 
@@ -264,3 +264,29 @@ Router, validation, and episode memory are now also integrated. The combined
 challenger completed an 8-game smoke test on seeds 12100-12101, in both seats
 against `random` and `starter`, with zero error turns. Refactoring and full
 audit remain the next stage; this smoke test is not a promotion test.
+
+# K-009: optimization-agent foundation
+
+Status: implementation complete; promoted for broader validation.
+
+1. Complete: make `main.py` the single K009 optimization-V5 upload entry.
+2. Complete: deterministic archive, source manifest, per-file/archive SHA256,
+   environment metadata, safe extraction, and isolated execution regression.
+3. Complete: structured mechanism discovery for price, crop, labour, land,
+   selling, Town, and animal factors.
+4. Complete: seven daily candidate plans with transparent economic and
+   short-horizon scores.
+5. Complete: persistent tasks, deadlines, values, path costs, continuity, and
+   global assignment behind an experimental operator.
+6. Complete: environment-confirmed action-effect auditing.
+7. Complete: nine-member modern opponent pool with source fingerprints.
+8. Complete: daily plan-ranking dataset with seed/opponent/Town group splits.
+9. Complete: 54-game matched promotion comparison over three seeds and both
+   seats; optimization V5 improved mean and lower-tail performance with zero
+   agent errors.
+10. Next gate: collect many more independent groups, train a small plan-ranking
+    baseline, and test it against the analytical selector on untouched groups.
+
+Promotion rule: generated data, higher activity, or a one-seed mechanism winner
+is never sufficient by itself. The upload entry changes only after matched
+mean, tail, legality, and reproducibility gates pass.

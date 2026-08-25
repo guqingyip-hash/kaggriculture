@@ -1,97 +1,65 @@
-# Kaggriculture Agent
+# Kaggriculture Optimization Agent
 
-First Kaggle simulation project and the practical track for studying:
+This repository contains a reproducible hybrid planning agent for the Kaggle
+Kaggriculture environment. The stable upload entry is `main.py`; reusable
+logic lives in `farm_agent/`; experiments and frozen opponents live outside
+the submission path.
 
-- autonomous agents;
-- evolutionary computation;
-- strategy optimization;
-- multi-agent coordination;
-- transfer across opponents and random seeds;
-- later, cell-inspired adaptation and emergent specialization.
+## Current submission
 
-## Current status
+`K009_OPTIMIZATION_V5` is the promoted entry. At the start of each game day it
+generates multiple legal crop, land, labour, selling, Town, scarcity, and
+opponent-aware plans. A transparent economic score plus a short analytical
+rollout ranks the plans. The selected policy is then executed through the
+tested rule, routing, task, and validation layers.
 
-K-001 through K-004 are complete and K-005 is in progress. The promoted
-deterministic policy manages four wheat and four carrot plots and hires up to
-three hands per day through day 25. K-005 has added
-daily worker hiring and a shared multi-unit scheduler with target reservation,
-shared seed accounting, and over-planting protection.
+The global persistent-task scheduler remains available as an experimental
+operator. It is not enabled on the fixed baseline by default: a controlled
+test showed that greater action activity can reduce profit.
 
-Production code is split into farm_agent/models.py, board.py, planning.py, and
-controller.py. main.py remains the stable competition entry point and
-compatibility facade. See docs/ARCHITECTURE.md before adding a component.
+## Reproduce
 
-## Competition dates
+Use the project virtual environment from the repository root:
 
-- Entry deadline: 2026-09-23, 23:59 UTC
-- Final submission deadline: 2026-09-30, 23:59 UTC
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
-Accept the competition rules before the entry deadline.
+Build, hash, verify, extract, and smoke-test the exact upload archive:
 
-## Current research milestone
+    .\.venv\Scripts\python.exe scripts\build_submission.py
 
-K-005 is measuring the marginal value and utilization of hired hands before
-worker parameters are added to the evolutionary genome. The default policy is
-not replaced by a smoke-test winner.
+Run the modern opponent pool in both seats:
 
-The K-004 evolutionary search remains reproducible:
+    .\.venv\Scripts\python.exe scripts\evaluate.py --modern-pool --seeds 3
 
-    python scripts/evolve_policy.py --population 4 --generations 2 --train-seeds 1 --held-out-seeds 2
+Discover economic mechanisms and retain daily trajectories:
 
-Search reports are stored under the ignored local `runs/` directory. Smoke
-search winners are not automatically copied into the submission policy.
+    .\.venv\Scripts\python.exe scripts\discover_mechanisms.py --suite full --seeds 1
 
-## Commands
+Measure environment-confirmed work rather than requested non-PASS actions:
 
-Run the complete test suite:
+    .\.venv\Scripts\python.exe scripts\analyze_effects.py --seeds 1
 
-    python -m unittest discover -s tests -v
+Generate plan-ranking records with grouped train/validation/test partitions:
 
-After installing the Kaggle environment, run a local episode:
+    .\.venv\Scripts\python.exe scripts\generate_dataset.py --seeds 2
 
-    python scripts/run_local.py --seeds 5
+Generated reports, datasets, and replays are local artifacts under ignored
+directories. See `docs/K009_IMPLEMENTATION_REPORT.md` for the exact current
+results and `docs/ARCHITECTURE.md` before extending the agent.
 
-To save replays as well:
+## Research rules
 
-    python scripts/run_local.py --seeds 5 --save-replay
+- Never commit credentials, tokens, generated replays, or private paths.
+- Label every result with environment version, seed, seat, opponent, and Town.
+- Compare challengers on matched held-out groups and lower-tail metrics.
+- Treat a smoke test as pipeline validation, not evidence of generalization.
+- Prefer useful state changes and final return over raw non-PASS rate.
+- Keep learned models above the legality and validation boundary.
+- Do not replace the promoted entry without an explicit promotion report.
 
-Run the K-003 official opponent-pool evaluation:
+## Competition safety
 
-    python scripts/evaluate.py --seeds 3
-
-The evaluator tests every requested opponent in both seats and writes a
-timestamped JSON report under the ignored local `runs/` directory.
-
-Compare a challenger against the immutable K-002 champion stored at Git
-revision `2bce896`:
-
-    python scripts/evaluate.py --opponents k002_champion --seeds 5
-
-Controlled crop challengers live under `experiment_agents/`. For example:
-
-    python scripts/evaluate.py --agent experiment_agents/mixed2x2.py --opponents k002_champion --seeds 20
-
-The evaluator stops on captured agent errors, so broken wrappers cannot be
-mistaken for valid low-scoring strategies.
-
-Run the staged multi-component screen:
-
-    python scripts/sweep_components.py --screen-seeds 1 --final-seeds 3 --top 5
-
-This jointly compares crop templates, worker counts, and hiring cutoffs. The
-first-stage and finalist seeds are disjoint, and reports are written under
-runs/.
-
-Measure requested-action utilization by unit role:
-
-    python scripts/analyze_utilization.py --policies balanced3 fast2 --seeds 3
-
-## Project rules
-
-- Never commit Kaggle credentials or API tokens.
-- Keep a deterministic rule-based baseline.
-- Evaluate both player seats and multiple random seeds.
-- Compare methods under the same episode budget.
-- Record failed ideas, not only successful submissions.
-- Do not copy public competition agents as original work.
-- External submissions require explicit user approval.
+The build contains `main.py`, the complete `farm_agent` package, and a
+manifest with SHA256 hashes, Git revision/dirty state, Python version, and
+`kaggle-environments` version. The archive is automatically extracted into an
+isolated directory and executed before it is considered valid.

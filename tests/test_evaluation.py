@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.evaluate import (
+    MODERN_OPPONENTS,
     OPPONENT_CHOICES,
     PROJECT_ROOT,
     build_report,
@@ -61,6 +62,9 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue({
             "k004_robust", "k005_fast", "k005_balanced", "k006_economic"
         }.issubset(OPPONENT_CHOICES))
+
+    def test_modern_pool_is_exposed_by_cli(self):
+        self.assertTrue(set(MODERN_OPPONENTS).issubset(OPPONENT_CHOICES))
 
     @patch("scripts.evaluate.Path.write_text")
     @patch("scripts.evaluate.Path.mkdir")

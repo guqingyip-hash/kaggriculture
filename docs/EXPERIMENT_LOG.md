@@ -559,3 +559,79 @@ A naive reactive v4 that swapped complete policies after detecting at least
 eight rival melons was rejected: mean 27776.16 and minimum 16652. Policy
 replacement stranded earlier asset commitments. Future opponent adaptation
 must change marginal investment weights, not replace the whole policy midgame.
+
+## K-008 v5 dense-portfolio challenger
+
+V5 keeps V4's two-quadrant, eight-hand, 1500-cash-reserve operating model and
+changes only the target portfolio from 16/8/8 to 20/10/10 melons, tomatoes,
+and strawberries. This creates more useful planting, watering, and harvesting
+work without introducing the unstable whole-policy switching rejected above.
+
+The first screen covered five strategically different opponents. V5 scored
+29530.7 mean, 23021 minimum, and won all ten games; V4 scored 26745.9 mean and
+20603 minimum under the same protocol. Holding produce for fixed price ratios
+and reducing the cash reserve were both substantially less stable.
+
+The paired held-out validation used seeds 23600-23601, both seats, and eight
+opponents for 32 games per candidate. Results were:
+
+| Candidate | Wins | Mean | Minimum | P10 | Worst 20% mean | Error turns |
+|---|---:|---:|---:|---:|---:|---:|
+| V4 high-value 16/8/8 | 30/32 | 29738.59 | 17932 | 21144.2 | 20423.57 | 0 |
+| V5 dense 20/10/10 | 32/32 | 31741.22 | 21138 | 23072.8 | 23198.00 | 0 |
+
+V5 improved mean by 2002.63, minimum by 3206, P10 by 1928.6, and worst-tail
+mean by 2774.43. It is therefore promoted as the aggressive V5 submission;
+V4 remains a useful independent leaderboard control because hidden-opponent
+results can differ from the local frozen pool.
+
+## Hourly execution audit
+
+A seed-23800 trace against `starter` confirmed severe opening overstaffing in
+V5. Day 0 hired eight hands and bought land before seeds, leaving enough
+spendable cash for only five melon seeds. It requested useful non-PASS actions
+in 24 of 208 unit opportunities and had 20 fully idle hours. Days 1-6 each used
+only 12 of 208 opportunities and had 18 fully idle hours while still paying for
+eight hands. The scheduler already emits one simultaneous action per unit; the
+root cause is workload/capital mismatch, not a single-unit action contract.
+
+An experimental V6 added workload-based hiring and capacity-gated land buying.
+On the trace its requested-action rate rose from 54.9% to 81.5%, but score fell
+from 36438 for the untouched V5 to 30194. Separate ablations also lost score.
+Therefore requested movement is not accepted as productive utilization. V5
+was restored unchanged. V6 remains experimental, and the next execution metric
+must confirm state-changing work and profit contribution. Persistent task IDs,
+global assignment, market timing, and capital-aware workload generation should
+be tested together before any promotion.
+
+## K-009 optimization foundation and promotion
+
+Submission safety now has one canonical entry and one deterministic build
+path. The archive includes a source manifest, Git/environment metadata,
+per-member hashes, a sibling archive hash, safe-path validation, and an
+isolated extraction/import/action smoke test.
+
+A structured mechanism matrix completed 40 games on seed 24400 in both seats.
+The largest one-seed means within each controlled slice were melon 30356,
+eight hands 34646, three/four target quadrants 34730, sell ratio 1.0 at
+34661.5, and sheep 36044.5. These are explicitly recorded as hypotheses;
+one seed is insufficient for causal or promotion claims.
+
+The daily candidate planner generates seven portfolios and ranks them with an
+economic score plus a five-day analytical rollout. A direct fixed-V5 global
+task scheduler was rejected as a standalone promotion: on the first modern
+pool it averaged 25162 versus 29569.61 for fixed V5. This confirms that higher
+activity can destroy economic value.
+
+Promotion validation covered nine opponents, seeds 24300-24302, both seats,
+and 54 games per contender. Fixed V5 had a game-weighted mean of 29087.18,
+minimum 19547, and 85.2% non-loss. Optimization V5 had a game-weighted mean of
+34041.48, minimum 19874, and 98.1% non-loss. The larger 36-game follow-up gave
+the optimizer P10 31834.5 and worst-20% mean 31832.38 versus fixed V5 P10
+20905.5 and worst-20% mean 21250.75. Both had zero agent-error turns. The
+candidate planner is therefore promoted as `K009_OPTIMIZATION_V5`.
+
+The modern dataset smoke completed all nine opponents and both seats on seed
+24500: 18 episodes and 540 daily rows, split into 240 train, 240 validation,
+and 60 strict test rows by seed/opponent/Town groups. This validates data
+engineering, not model generalization.

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import math
+import hashlib
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -43,7 +44,23 @@ LOCAL_COMPETITIVE_OPPONENTS = {
     "local_melon_sheep": "experiment_agents/opponent_melon_sheep.py",
     "local_supply_pressure": "experiment_agents/opponent_supply_pressure.py",
     "local_scarcity": "experiment_agents/opponent_scarcity.py",
+    "modern_hold_release": "experiment_agents/opponent_hold_release.py",
+    "modern_global_v5": "experiment_agents/global_scheduler_v5.py",
+    "modern_town_demand": "experiment_agents/opponent_town_demand.py",
+    "modern_market_scarcity": "experiment_agents/opponent_market_scarcity.py",
+    "modern_optimization": "experiment_agents/optimization_candidate.py",
 }
+MODERN_OPPONENTS = (
+    "local_high_value",
+    "local_melon_sheep",
+    "local_supply_pressure",
+    "local_scarcity",
+    "modern_hold_release",
+    "modern_global_v5",
+    "modern_town_demand",
+    "modern_market_scarcity",
+    "modern_optimization",
+)
 OPPONENT_CHOICES = (
     *BUILT_IN_OPPONENTS,
     CHAMPION_NAME,
@@ -60,6 +77,13 @@ def report_path(path: Path) -> str:
         return str(path.resolve().relative_to(PROJECT_ROOT))
     except ValueError:
         return path.name
+
+
+def opponent_fingerprint(name: str, spec: str) -> str:
+    path = Path(spec)
+    if path.is_file():
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    return f"builtin:{name}"
 
 
 def materialize_git_agent(
@@ -324,6 +348,10 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=3)
     parser.add_argument("--start-seed", type=int, default=42)
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--modern-pool", action="store_true",
+        help="Use the current diverse local opponent pool.",
+    )
     args = parser.parse_args()
 
     if args.seeds <= 0:
@@ -331,8 +359,9 @@ def main() -> None:
     if not args.agent.is_file():
         parser.error(f"agent file does not exist: {args.agent}")
 
+    selected_opponents = list(MODERN_OPPONENTS) if args.modern_pool else args.opponents
     snapshot_dir = RUNS_DIR / "opponents"
-    opponents = resolve_opponents(args.opponents, snapshot_dir)
+    opponents = resolve_opponents(selected_opponents, snapshot_dir)
     records = [
         play_game(args.agent, opponent_name, opponent_spec, seed, seat)
         for opponent_name, opponent_spec in opponents
@@ -342,7 +371,10 @@ def main() -> None:
     metadata = {
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "agent": report_path(args.agent),
-        "opponents": args.opponents,
+        "opponents": selected_opponents,
+        "opponent_fingerprints": {
+            name: opponent_fingerprint(name, spec) for name, spec in opponents
+        },
         "start_seed": args.start_seed,
         "seed_count": args.seeds,
         "seats": [0, 1],

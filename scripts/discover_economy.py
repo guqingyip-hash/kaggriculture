@@ -151,6 +151,36 @@ CANDIDATES.update({
 })
 
 
+def v5_portfolio(melon, tomato, strawberry, *, sell_ratio=0.0,
+                 dynamic=False, reserve=1500):
+    return FarmPolicy(
+        crops=(CropPlan("MELON", melon, 80, 12, 17),
+               CropPlan("TOMATO", tomato, 50, 8, 18),
+               CropPlan("STRAWBERRY", strawberry, 100, 10, 18)),
+        max_hands_per_day=8, minimum_cash_after_hire=1200,
+        last_hiring_day=28,
+        selling=SellingPlan(sell_ratio, 27, 80),
+        land=LandPlan(2, reserve, 0, 18),
+        operating_cash_reserve=reserve,
+        dynamic_crop_ranking=dynamic,
+    )
+
+
+CANDIDATES.update({
+    "v5_balanced_dynamic": v5_portfolio(16, 8, 8, dynamic=True),
+    "v5_balanced_hold105": v5_portfolio(16, 8, 8, sell_ratio=1.05),
+    "v5_balanced_dynamic_hold105": v5_portfolio(
+        16, 8, 8, sell_ratio=1.05, dynamic=True),
+    "v5_melon20": v5_portfolio(20, 6, 6),
+    "v5_continuous_heavy": v5_portfolio(12, 10, 10),
+    "v5_strawberry_heavy": v5_portfolio(16, 6, 10),
+    "v5_tomato_heavy": v5_portfolio(16, 10, 6),
+    "v5_dense": v5_portfolio(20, 10, 10),
+    "v5_reserve1200": v5_portfolio(16, 8, 8, reserve=1200),
+    "v5_hold110": v5_portfolio(16, 8, 8, sell_ratio=1.10),
+})
+
+
 def play(policy, opponent_name, opponent_spec, seed, seat):
     def candidate(obs):
         return agent_with_policy(obs, policy)

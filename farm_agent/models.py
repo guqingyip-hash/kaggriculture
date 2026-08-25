@@ -52,6 +52,8 @@ class LandPlan:
     minimum_cash_after_purchase: int = 0
     earliest_purchase_day: int = 0
     last_purchase_day: int = 29
+    minimum_productive_occupancy: float = 0.0
+    seed_budget_after_purchase: int = 0
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,10 @@ class FarmPolicy:
     operating_cash_reserve: int = 0
     quadrant_scheduling: bool = False
     dynamic_crop_ranking: bool = False
+    workload_based_hiring: bool = False
+    productive_hours_per_unit: int = 20
+    global_task_scheduling: bool = False
+    persistent_task_bonus: float = 30.0
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,22 @@ BALANCED8_THREE_HANDS = FarmPolicy(
     max_hands_per_day=3,
     minimum_cash_after_hire=500,
     last_hiring_day=25,
+)
+
+# Promoted K-009 baseline. Keep the deployed policy in the production package
+# so the root entry point, evaluator, and archive cannot drift onto copies.
+ECONOMIC_V5 = FarmPolicy(
+    crops=(
+        CropPlan("MELON", 20, 80, 12, 17),
+        CropPlan("TOMATO", 10, 50, 8, 18),
+        CropPlan("STRAWBERRY", 10, 100, 10, 18),
+    ),
+    max_hands_per_day=8,
+    minimum_cash_after_hire=1200,
+    last_hiring_day=28,
+    selling=SellingPlan(0.0, 27, 80),
+    land=LandPlan(2, 1500, 0, 18),
+    operating_cash_reserve=1500,
 )
 
 # Experimental K-006 composition. It is intentionally not the default until

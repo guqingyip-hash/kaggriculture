@@ -37,6 +37,7 @@ from farm_agent.memory import (
 from farm_agent.models import (
     Action,
     BALANCED8_THREE_HANDS,
+    ECONOMIC_V5,
     ECONOMIC_GOOSE,
     CARROT_4,
     MIXED_2X2,
@@ -52,6 +53,7 @@ from farm_agent.models import (
     Tile,
     UnitPlan,
 )
+from farm_agent.optimization import optimization_agent, optimization_decision
 from farm_agent.planning import (
     assign_unit_actions,
     farmer_action,
@@ -66,20 +68,23 @@ from farm_agent.validation import (
     validate_unit_action,
 )
 
-POLICY = BALANCED8_THREE_HANDS
+POLICY_NAME = "K009_OPTIMIZATION_V5"
+POLICY = ECONOMIC_V5
 
 
 def agent(obs):
-    return agent_with_policy(obs, POLICY)
+    """Run the promoted daily candidate-plan selector and execution policy."""
+    return optimization_agent(obs)
 
 
 __all__ = [
     "Action", "AgentState", "AnimalPlan", "BALANCED8_THREE_HANDS", "CARROT_4",
     "EpisodeMemory", "OpponentChange", "OpponentSnapshot",
     "CropPlan", "FarmPolicy", "LandPlan",
-    "ECONOMIC_GOOSE", "FertilizerPlan", "MIXED_2X2", "POLICY", "Position", "ROBUST_W4_C2", "SellingPlan", "Tile",
+    "ECONOMIC_GOOSE", "ECONOMIC_V5", "FertilizerPlan", "MIXED_2X2", "POLICY", "POLICY_NAME", "Position", "ROBUST_W4_C2", "SellingPlan", "Tile",
     "STRATEGIES", "StrategyDecision", "UnitPlan", "WHEAT_4", "act_with_policy",
-    "adaptive_agent", "agent", "agent_with_policy",
+    "adaptive_agent", "agent", "agent_with_policy", "optimization_agent",
+    "optimization_decision",
     "assign_unit_actions", "crop_positions", "empty_positions",
     "farmer_action", "fibonacci_hire_cost", "harvestable_positions",
     "is_crop", "manhattan_distance", "market_actions", "move_toward",

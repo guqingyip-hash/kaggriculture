@@ -7,8 +7,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import (BALANCED8_THREE_HANDS, CARROT_4, MIXED_2X2,
-                  ROBUST_W4_C2, CropPlan, agent,
+from main import (BALANCED8_THREE_HANDS, CARROT_4, ECONOMIC_V5, MIXED_2X2,
+                  ROBUST_W4_C2, WHEAT_4, CropPlan, POLICY, agent,
                   FarmPolicy, agent_with_policy, assign_unit_actions, fibonacci_hire_cost,
                   shed_access_positions, should_hire)
 from experiment_agents.one_hand_challenger import ONE_HAND_POLICY
@@ -48,20 +48,19 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["hands"], [["PASS"], ["PASS"]])
         self.assertEqual(action["market"], [])
 
-    def test_default_balanced_worker_policy_buys_crop_deficits(self):
+    def test_default_entrypoint_uses_v5_candidate_planner(self):
         tiles = [[plant(watered=True), None], [None, None]]
         action = agent(observation(tiles=tiles, farmer=(0, 0), seeds=1))
-        self.assertEqual(action["market"][:3], [["HIRE"], ["HIRE"], ["HIRE"]])
+        self.assertEqual(POLICY, ECONOMIC_V5)
+        self.assertLessEqual(len(action["market"]), 10)
         seed_orders = [
             order for order in action["market"]
             if order and order[0] == "BUY_SEED"
         ]
-        self.assertEqual(seed_orders, [
-            ["BUY_SEED", "WHEAT", 2],
-            ["BUY_SEED", "CARROT", 4],
-        ])
+        self.assertTrue(seed_orders)
+        self.assertIn(seed_orders[0][1], {"MELON", "TOMATO", "STRAWBERRY"})
 
-    def test_default_policy_matches_promoted_k005_finalist(self):
+    def test_legacy_k005_policy_remains_available(self):
         self.assertEqual(
             [(crop.crop, crop.target_plots, crop.harvest_age_days)
              for crop in BALANCED8_THREE_HANDS.crops],
@@ -145,16 +144,24 @@ class AgentContractTests(unittest.TestCase):
         )
 
     def test_waters_current_wheat_before_harvesting(self):
-        action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))
+        action = agent_with_policy(
+            observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4),
+            WHEAT_4,
+        )
         self.assertEqual(action["farmer"], ["WATER"])
 
     def test_harvests_mature_watered_wheat(self):
-        action = agent(observation(tiles=[[plant(0, True, 5)]], farmer=(0, 0), day=4))
+        action = agent_with_policy(
+            observation(tiles=[[plant(0, True, 5)]], farmer=(0, 0), day=4),
+            WHEAT_4,
+        )
         self.assertEqual(action["farmer"], ["HARVEST"])
 
     def test_moves_toward_unwatered_wheat(self):
         tiles = [[plant(), None, None], [None, None, None]]
-        action = agent(observation(tiles=tiles, farmer=(2, 1)))
+        action = agent_with_policy(
+            observation(tiles=tiles, farmer=(2, 1)), WHEAT_4
+        )
         self.assertEqual(action["farmer"], ["WEST"])
 
     def test_moves_to_shed_instead_of_dropping_in_field(self):
@@ -174,7 +181,10 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["market"], [["SELL", "WHEAT", 7]])
 
     def test_does_not_buy_seeds_too_late_to_harvest(self):
-        action = agent(observation(tiles=[[None]], farmer=(0, 0), day=27))
+        obs = observation(tiles=[[None]], farmer=(0, 0), day=27)
+        obs["hour"] = 1
+        obs["step"] += 1
+        action = agent(obs)
         self.assertEqual(action["market"], [])
 
     def test_carrot_policy_uses_official_crop_name_and_seed_price(self):

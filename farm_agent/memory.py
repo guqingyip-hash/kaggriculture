@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from .tasks import PersistentTaskQueue
+
 
 @dataclass(frozen=True)
 class OpponentSnapshot:
@@ -96,6 +98,10 @@ class EpisodeMemory:
     crop_deaths: dict[str, int] = field(default_factory=dict)
     land_unlock_days: dict[str, int] = field(default_factory=dict)
     daily_money: dict[int, float] = field(default_factory=dict)
+    strategic_plan_day: int = -1
+    strategic_plan_name: str = "baseline_v5"
+    strategic_plan_scores: dict[str, float] = field(default_factory=dict)
+    task_queue: PersistentTaskQueue = field(default_factory=PersistentTaskQueue)
 
     def reset(self) -> None:
         self.last_step = -1
@@ -114,6 +120,10 @@ class EpisodeMemory:
         self.crop_deaths.clear()
         self.land_unlock_days.clear()
         self.daily_money.clear()
+        self.strategic_plan_day = -1
+        self.strategic_plan_name = "baseline_v5"
+        self.strategic_plan_scores.clear()
+        self.task_queue.clear()
 
     def confirm_strategy(
         self, desired: str, *, confirmations: int = 3, immediate: bool = False
