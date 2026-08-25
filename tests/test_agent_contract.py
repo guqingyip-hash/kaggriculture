@@ -1,4 +1,4 @@
-"""Dependency-free contract test for the current agent."""
+"""Dependency-free tests for the K-002 wheat baseline."""
 
 import sys
 import unittest
@@ -7,41 +7,72 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import agent
+from main import agent, shed_access_positions
+
+
+def plant(planted_day=0, watered=False, yield_units=1):
+    return {"kind": "PLANT", "crop": "WHEAT", "planted_day": planted_day,
+            "watered_today": watered, "yield_units": yield_units}
+
+
+def observation(*, tiles, farmer, day=0, money=3000.0, seeds=0, shed=0,
+                inventory=None, hands=None):
+    return {
+        "player": 0, "step": day * 24, "day": day, "hour": 0,
+        "farms": [
+            {"money": money, "farmer": list(farmer), "tiles": tiles,
+             "hands": hands or []},
+            {"money": 3000.0, "farmer": [0, 0], "tiles": [[None]], "hands": []},
+        ],
+        "private": {"shed": {"WHEAT": shed}, "seeds": {"WHEAT": seeds},
+                    "inventories": [inventory or {}]},
+    }
 
 
 class AgentContractTests(unittest.TestCase):
-    def test_pass_action_matches_controlled_units(self) -> None:
-        observation = {
-            "player": 0,
-            "step": 5,
-            "day": 0,
-            "hour": 5,
-            "farms": [
-                {
-                    "money": 3000.0,
-                    "farmer": [0, 0],
-                    "tiles": [[None]],
-                    "hands": [[1, 1], [2, 2]],
-                },
-                {
-                    "money": 3000.0,
-                    "farmer": [0, 0],
-                    "tiles": [[None]],
-                    "hands": [],
-                },
-            ],
-            "private": {
-                "shed": {"WHEAT": 0},
-                "seeds": {"WHEAT": 0},
-                "inventories": [{}, {}, {}],
-            },
-        }
-
-        action = agent(observation)
-
+    def test_contract_has_one_action_per_hand(self):
+        action = agent(observation(tiles=[["LOCKED"]], farmer=(0, 0), day=29,
+                                   hands=[[1, 1], [2, 2]]))
         self.assertEqual(action["farmer"], ["PASS"])
         self.assertEqual(action["hands"], [["PASS"], ["PASS"]])
+        self.assertEqual(action["market"], [])
+
+    def test_buys_only_the_seed_deficit(self):
+        tiles = [[plant(watered=True), None], [None, None]]
+        action = agent(observation(tiles=tiles, farmer=(0, 0), seeds=1))
+        self.assertEqual(action["market"], [["BUY_SEED", "WHEAT", 2]])
+
+    def test_waters_current_wheat_before_harvesting(self):
+        action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))
+        self.assertEqual(action["farmer"], ["WATER"])
+
+    def test_harvests_mature_watered_wheat(self):
+        action = agent(observation(tiles=[[plant(0, True, 5)]], farmer=(0, 0), day=4))
+        self.assertEqual(action["farmer"], ["HARVEST"])
+
+    def test_moves_toward_unwatered_wheat(self):
+        tiles = [[plant(), None, None], [None, None, None]]
+        action = agent(observation(tiles=tiles, farmer=(2, 1)))
+        self.assertEqual(action["farmer"], ["WEST"])
+
+    def test_moves_to_shed_instead_of_dropping_in_field(self):
+        tiles = [[None for _ in range(10)] for _ in range(10)]
+        action = agent(observation(tiles=tiles, farmer=(1, 1), day=4,
+                                   inventory={"WHEAT": 5}))
+        self.assertEqual(action["farmer"], ["EAST"])
+
+    def test_drops_inventory_at_official_shed_access_tile(self):
+        tiles = [[None for _ in range(10)] for _ in range(10)]
+        action = agent(observation(tiles=tiles, farmer=shed_access_positions(10)[0],
+                                   day=4, inventory={"WHEAT": 5}))
+        self.assertEqual(action["farmer"], ["DROP"])
+
+    def test_sells_stored_wheat(self):
+        action = agent(observation(tiles=[["LOCKED"]], farmer=(0, 0), day=29, shed=7))
+        self.assertEqual(action["market"], [["SELL", "WHEAT", 7]])
+
+    def test_does_not_buy_seeds_too_late_to_harvest(self):
+        action = agent(observation(tiles=[[None]], farmer=(0, 0), day=26))
         self.assertEqual(action["market"], [])
 
 

@@ -11,9 +11,11 @@ First Kaggle simulation project and the practical track for studying:
 
 ## Current status
 
-K-001 has started. The repository contains a minimal valid agent that always
-passes, a dependency-free contract test, and a local runner that will save the
-first replay after the Kaggle environment is installed.
+K-001 and K-002 are complete. The current deterministic baseline manages four
+wheat plots, waters them, harvests at the configured strategy age, returns
+inventory to an official shed-access tile, and sells stored wheat. The test
+suite checks the observation/action contract and the local runner evaluates
+multiple seeds in both player seats.
 
 ## Competition dates
 
@@ -22,15 +24,10 @@ first replay after the Kaggle environment is installed.
 
 Accept the competition rules before the entry deadline.
 
-## Tomorrow's first steps
+## Next milestone
 
-1. Create and activate a Python virtual environment.
-2. Install `requirements.txt`.
-3. Run the contract test.
-4. Run `scripts/run_local.py` against the built-in random agent.
-5. Inspect the saved replay.
-6. Read the official observation and action schema.
-7. Replace the pass-only behavior with one small farming loop.
+K-003 will add a stronger opponent pool, richer replay metrics, representative
+crop strategies, and controlled comparisons before evolutionary optimization.
 
 ## Commands
 
@@ -40,7 +37,11 @@ Run the dependency-free test:
 
 After installing the Kaggle environment, run a local episode:
 
-    python scripts/run_local.py
+    python scripts/run_local.py --seeds 5
+
+To save replays as well:
+
+    python scripts/run_local.py --seeds 5 --save-replay
 
 ## Project rules
 

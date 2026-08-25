@@ -11,8 +11,8 @@ in a Dynamic Competitive Environment
 
 | Stage | Goal | Status |
 |---|---|---|
-| K-001 | Environment, contract, starter, first replay | In progress |
-| K-002 | Reliable rule-based farm agent | Pending |
+| K-001 | Environment, contract, starter, first replay | Complete |
+| K-002 | Reliable rule-based wheat farm agent | Complete |
 | K-003 | Multi-seed and multi-opponent evaluation harness | Pending |
 | K-004 | Mixed-variable evolutionary strategy search | Pending |
 | K-005 | State-dependent adaptive optimization agent | Pending |
@@ -41,6 +41,23 @@ in a Dynamic Competitive Environment
 8. Action validator
 9. Memory and logging
 10. Evaluation harness
+
+## K-002 verified environment facts
+
+These values were checked against the locally installed Kaggriculture 0.1.0
+source and schema, rather than inferred from replay output:
+
+- positions are `[x, y]`, while tiles are read as `tiles[y][x]`;
+- wheat seeds cost 10;
+- wheat can first be harvested at age 2 days;
+- wheat reaches its configured maximum-yield day at age 4 days;
+- `DROP` is legal only at the four centre shed-access positions;
+- `inventories[0]` belongs to the main farmer;
+- actions are applied before market orders in each turn;
+- the default board is 10x10, with 24 turns per day and 720 turns per episode.
+
+The baseline's `harvest_age_days=4`, `target_plots=4`, and
+`last_planting_day=25` are strategy choices, not hidden game rules.
 
 ## Research extensions
 
