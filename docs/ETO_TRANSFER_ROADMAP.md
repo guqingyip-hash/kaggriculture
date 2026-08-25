@@ -90,6 +90,32 @@ Transferable themes:
 Public source code is frozen only when its license permits reuse. Replay-derived
 behavior clones must be labeled as approximations, not original agents.
 
+Initial public inventory (2026-08-25):
+
+| Source | Type | License | Transferable content |
+|---|---|---|---|
+| Amey-Thakur/KAGGLE-COMPETITIONS Kaggriculture writeup | strategy documentation | CC BY 4.0 (attribution required) | livestock compounding (8 cows + 4 sheep), sequential market-order priority, Town front-running, sparse shop routing, public-baseline benchmark names |
+| deepeshumrao/kaggriculture-agent | contract-first agent + local simulator | MIT | observation contract tests, simulator harness pattern |
+| jayparsana05/Kaggriculture | observation-format notes | no license file; read-only reference | observation schema documentation |
+| Kaggle competition Code tab | high-vote notebooks | per notebook | requires manual enumeration; each notebook's license is recorded on its Knowledge Card |
+
+Public-agent knowledge has three immediate uses before any cross-competition
+transfer:
+
+1. Opponent pool enrichment. Freezing public bots (license permitting) or
+   labeled behavior-clone approximations directly attacks the correlated
+   blind-spot risk of locally authored opponents.
+2. Imitation corpus for Gate 2. Replaying public agents generates candidate
+   trajectories across diverse strategies; rows still require the Gate 1 label
+   audit before any training claim.
+3. Strategy primitives. Each idea (livestock compounding, market-order
+   priority, Town front-running) becomes a Knowledge Card and an ablation,
+   not a blind copy.
+
+All public artifacts must be re-validated under the installed environment
+version. Historical margins from older environment releases (for example
+pre-1.32.7 scarcity economics) are not comparable evidence.
+
 ## Transferable knowledge types
 
 ### Strategy primitives

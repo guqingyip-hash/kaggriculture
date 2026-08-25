@@ -1,7 +1,7 @@
 # Multi-model collaboration handoff
 
 Last updated: 2026-08-25  
-Current owner: Kimi (Gate 0 baseline freeze)  
+Current owner: none  
 Project root: repository root; never write an absolute local path into source  
 Promoted entry: `main.py -> K009_OPTIMIZATION_V5`
 
@@ -46,8 +46,16 @@ When documents disagree, use this order:
 ## Current verified state
 
 - Environment: `kaggle-environments==1.32.7`.
+- `.venv` change 2026-08-25: `pip` (25.0.1, via ensurepip) and the `kaggle`
+  package (CLI 2.2.4) were installed for notebook pulls. They are development
+  tools only; the submission build contains just `main.py` + `farm_agent/`,
+  so the archive is unaffected. PyTorch remains banned from this `.venv`.
 - Promoted agent: `K009_OPTIMIZATION_V5`.
-- Full test suite: 111 tests passing.
+- Full test suite: 118 tests passing (111 original + 5 dataset-label guards
+  in `tests/test_dataset_labels.py` + 2 restore pins in
+  `tests/test_env_restore.py`).
+- Dataset label audit: complete, `docs/DATASET_LABEL_AUDIT.md`, including the
+  verified env clone/restore capability (§4).
 - Submission archive builds, hashes, safely extracts, imports, and executes.
 - Modern pool: nine local/frozen strategic opponents.
 - Promotion comparison: 54 games per contender, seeds 24300-24302, both seats.
@@ -55,8 +63,11 @@ When documents disagree, use this order:
 - Optimization V5 weighted mean: 34041.48; non-loss: 98.1%.
 - Dataset smoke: 18 episodes, 540 daily rows, grouped 240/240/60 split.
 - No PyTorch model has been trained or integrated.
-- The repository currently contains uncommitted work. Do not assume a clean
-  checkout and do not overwrite it.
+- Baseline frozen at commit `d42c9a4` (archive SHA256
+  `f335ccaa7c4d04747262364e517a9f940f24fe0ebaf2b2b20323703d3057b4ec`,
+  `git_dirty: false`). Uncommitted work after the freeze: Gate 1 test file,
+  the label-audit document, ETO roadmap public-source inventory, and this
+  handoff file.
 
 ## Architecture boundary
 
@@ -146,6 +157,20 @@ test, build, and compare against.
 
 ### Gate 1: audit dataset semantics
 
+Status 2026-08-25 (Kimi): **complete.** Audit document:
+`docs/DATASET_LABEL_AUDIT.md`. Verified findings: Town shops change within
+every episode, so `final_town_signature` is terminal information and must stay
+out of features; the executed policy differs from the recorded candidate
+policy (`global_task_scheduling=True`, `persistent_task_bonus=40.0` override);
+`return_from_state` is a selected-plan-only Monte-Carlo return with no
+counterfactuals. Environment clone/restore is verified feasible
+(bit-for-bit from `steps[:k+1]` + `info={"seed"}`; `env.clone()` drops the
+seed and must not be used unpatched), so Gate 2 uses the preferred
+counterfactual labeling strategy. Guards: `tests/test_dataset_labels.py`
+(5 tests) and `tests/test_env_restore.py` (2 tests) — if a
+kaggle-environments upgrade breaks the restore tests, re-audit before
+collecting data.
+
 - Inspect representative JSONL rows.
 - Document exactly which fields are observations, heuristic estimates, actions,
   selected-plan outcomes, and unavailable counterfactuals.
@@ -155,6 +180,32 @@ test, build, and compare against.
 
 Definition of done: every training target has a defensible causal or predictive
 meaning.
+
+### Pending: pull public Kaggle notebooks (blocked on credentials)
+
+The user selected two public notebooks as ETO source material:
+
+- `reyhanksatria/kaggriculture-adaptive-shop-guard`
+- `yamakawanin/kaggriculture-adaptive-public-state-multi-route`
+
+The `kaggle` package (CLI 2.2.4) is installed in the project `.venv`, but no
+API credentials exist on this machine. The user must run OAuth once in their
+own terminal (interactive browser flow):
+
+```powershell
+.\.venv\Scripts\python.exe -m kaggle.cli auth login
+```
+
+Note: `kaggle.exe` fails with "Permission denied" under Git Bash; always use
+the `python -m kaggle.cli` form. After login, resume with:
+
+```powershell
+.\.venv\Scripts\python.exe -m kaggle.cli kernels pull reyhanksatria/kaggriculture-adaptive-shop-guard -p runs/notebooks
+.\.venv\Scripts\python.exe -m kaggle.cli kernels pull yamakawanin/kaggriculture-adaptive-public-state-multi-route -p runs/notebooks
+```
+
+Pulled notebooks stay under ignored `runs/notebooks/`; extracted ideas become
+Knowledge Cards in `docs/ETO_TRANSFER_ROADMAP.md`, never blind copies.
 
 ### Gate 2: collect a real training corpus
 
@@ -240,6 +291,74 @@ error turns, mean, minimum, P10, worst-20%, and report path.
 - Open risk: current candidate labels are observational for selected plans and
   do not provide true unselected-plan counterfactuals.
 - Recommended next owner task: Gate 0, then Gate 1.
+
+### 2026-08-25 - Kimi - Gate 0 baseline freeze
+
+- Owner while active: Kimi
+- Objective and hypothesis: freeze a reproducible K009 baseline; hypothesis was
+  that the working tree contained only today's documentation additions and no
+  hidden code changes.
+- Files changed: none (committed pre-existing edits: README.md,
+  docs/PROJECT_PLAN.md, plus new docs/MULTI_MODEL_HANDOFF.md,
+  docs/GOLD_MEDAL_STRATEGY.md, docs/ETO_TRANSFER_ROADMAP.md).
+- Commands and exact reports:
+  - `git diff`: documentation-only changes, confirmed coherent.
+  - `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`: 111/111 OK.
+  - `.\.venv\Scripts\python.exe scripts\build_submission.py`: built, hashed,
+    safely extracted, isolated smoke executed.
+- Tests and results: 111 tests passed; archive smoke passed with zero errors.
+- Decision: baseline frozen. Commit `d42c9a4fda2a936f724295166eb8ba66019f8389`;
+  archive `dist/submission_k009_optimization_v5.tar.gz`
+  SHA256 `f335ccaa7c4d04747262364e517a9f940f24fe0ebaf2b2b20323703d3057b4ec`;
+  manifest reports `git_commit: d42c9a4...` and `git_dirty: false`.
+- Known limitations: dataset label semantics still unaudited (Gate 1).
+- Uncommitted work: this handoff-log update only.
+- Next recommended gate: Gate 1 dataset-label audit.
+
+### 2026-08-25 - Kimi - ETO public-source inventory
+
+- Owner while active: Kimi
+- Objective and hypothesis: user proposed bootstrapping early learning from ETO
+  plus high-scoring public Kaggle notebooks; hypothesis was that usable public
+  Kaggriculture artifacts exist with identifiable licenses.
+- Files changed: docs/ETO_TRANSFER_ROADMAP.md (initial public inventory table
+  and three immediate uses of public-agent knowledge).
+- Commands and exact reports: web search plus license fetches;
+  Amey-Thakur/KAGGLE-COMPETITIONS is CC BY 4.0, deepeshumrao/kaggriculture-agent
+  is MIT, jayparsana05/Kaggriculture has no license file.
+- Tests and results: documentation-only change; no tests required.
+- Decision: accepted as research direction; notebooks enter as ETO source tasks
+  for opponent-pool enrichment, a Gate 2 imitation corpus, and Knowledge Card
+  primitives.
+- Known limitations: Kaggle Code tab notebooks not yet enumerated; all public
+  artifacts require re-validation under kaggle-environments 1.32.7.
+- Uncommitted work: this docs update and the handoff log.
+- Next recommended gate: Gate 1 dataset-label audit; enumerate Kaggle Code tab
+  notebooks into Knowledge Cards when network access is available.
+
+### 2026-08-25 - Kimi - Gate 1 dataset-label audit
+
+- Owner while active: Kimi
+- Objective and hypothesis: document exactly which dataset fields are
+  features, behavior, labels, and metadata; test whether the environment can
+  be cloned/restored at a daily decision point; add leakage guards.
+- Files changed: new `docs/DATASET_LABEL_AUDIT.md`,
+  `tests/test_dataset_labels.py`, `tests/test_env_restore.py`; handoff
+  updates.
+- Commands and exact reports: row-structure inspection of
+  `runs/datasets/k009_modern_full_24500.jsonl` (18 episodes, 540 rows);
+  clone/restore probes under `.tmp/probe_*.py`; full suite 118/118.
+- Tests and results: 5 label-separation guards + 2 bit-for-bit restore pins,
+  all passing.
+- Decision: Gate 1 complete. Gate 2 should use counterfactual labeling via
+  restore (`steps[:k+1]` + `info={"seed"}`); `env.clone()` is broken (drops
+  seed) and must not be used unpatched.
+- Known limitations: CRN caveat — weed draws scale with empty-tile count, so
+  divergent branches may desync later weed/shop draws.
+- Uncommitted work: Gate 1 artifacts and handoff updates.
+- Next recommended gate: pull the two public Kaggle notebooks once the user
+  completes `kaggle auth login` (exact commands in the "Pending" section),
+  then Gate 2 counterfactual data collection.
 
 ### Handoff template
 
