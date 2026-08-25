@@ -234,3 +234,27 @@ metric shown above relative to the baseline, including both absolute and
 relative lower-tail measures. Finalist 3103 is rejected because its positive
 mean hides substantially worse tail risk. K-004 is complete; later stages must
 test the promoted policy against broader and stronger opponents.
+
+## 2026-08-25 - K-005 one-hand scheduler smoke test
+
+The promoted crop plan was held constant. The challenger hired at most one hand
+at hour zero through day 25 and used a shared greedy scheduler with target
+reservation and shared seed/plant budgets. Seeds 4000 through 4009, both seats,
+and the three frozen opponents produced 60 games per policy.
+
+| Metric | No hand | One hand |
+|---|---:|---:|
+| Win rate | 90.00% | 96.67% |
+| Mean score | 6400.25 | 6922.15 |
+| Absolute-score P10 | 5856.0 | 6477.3 |
+| Worst-20% mean score | 5822.58 | 6428.75 |
+| Mean score difference | +748.05 | +1201.23 |
+| Score-difference P10 | +285.7 | +809.5 |
+| Worst-20% mean difference | +105.92 | +543.58 |
+| Agent-error turns | 0 | 0 |
+
+Decision: keep the one-hand policy as a strong K-005 challenger. The gain is
+consistent across mean and lower-tail metrics, but 60 games against the existing
+frozen pool are not sufficient for immediate default-policy promotion. Next,
+inspect task utilization and compare zero, one, and two hands on untouched
+seeds before expanding the EA genome.

@@ -144,10 +144,12 @@ def harvestable_positions(
 
 
 def next_crop_to_plant(
-    tiles: list[list[Tile]], seeds: dict[str, int], day: int, policy: FarmPolicy
+    tiles: list[list[Tile]], seeds: dict[str, int], day: int, policy: FarmPolicy,
+    planned_plants: dict[str, int] | None = None,
 ) -> str | None:
+    planned_plants = planned_plants or {}
     for plan in policy.crops:
-        active = len(crop_positions(tiles, plan.crop))
+        active = len(crop_positions(tiles, plan.crop)) + planned_plants.get(plan.crop, 0)
         if (
             day <= plan.last_planting_day
             and active < plan.target_plots
@@ -155,6 +157,72 @@ def next_crop_to_plant(
         ):
             return plan.crop
     return None
+
+
+def unit_action_plan(
+    *,
+    tiles: list[list[Tile]],
+    position: Position,
+    inventory: dict[str, int],
+    seeds: dict[str, int],
+    day: int,
+    policy: FarmPolicy,
+    reserved_targets: set[Position] | None = None,
+    planned_plants: dict[str, int] | None = None,
+) -> tuple[Action, Position | None, str | None]:
+    reserved_targets = reserved_targets or set()
+    planned_plants = planned_plants or {}
+    if (
+        position[1] < 0
+        or position[1] >= len(tiles)
+        or position[0] < 0
+        or position[0] >= len(tiles[position[1]])
+    ):
+        return ["PASS"], None, None
+    current_tile = tiles[position[1]][position[0]]
+    plans = plan_by_crop(policy)
+
+    if sum(max(0, int(amount)) for amount in inventory.values()) > 0:
+        shed_target = nearest(position, shed_access_positions(len(tiles)))
+        action = ["DROP"] if position == shed_target else move_toward(position, shed_target)
+        return action, shed_target, None
+
+    if position not in reserved_targets and isinstance(current_tile, dict) and current_tile.get("crop") in plans:
+        plan = plans[current_tile["crop"]]
+        age = day - int(current_tile.get("planted_day", day))
+        if not current_tile.get("watered_today", False):
+            return ["WATER"], position, None
+        if age >= plan.harvest_age_days and int(current_tile.get("yield_units", 0)) > 0:
+            return ["HARVEST"], position, None
+
+    harvest_targets = [
+        target for target in harvestable_positions(tiles, day, policy)
+        if target not in reserved_targets
+    ]
+    harvest_target = nearest(position, harvest_targets)
+    if harvest_target is not None:
+        return move_toward(position, harvest_target), harvest_target, None
+
+    water_targets = [
+        target for target in unwatered_positions(tiles, policy)
+        if target not in reserved_targets
+    ]
+    water_target = nearest(position, water_targets)
+    if water_target is not None:
+        return move_toward(position, water_target), water_target, None
+
+    crop = next_crop_to_plant(tiles, seeds, day, policy, planned_plants)
+    if crop is not None and current_tile is None and position not in reserved_targets:
+        return ["PLANT", crop], position, crop
+    if crop is not None:
+        available_empty = [
+            target for target in empty_positions(tiles)
+            if target not in reserved_targets
+        ]
+        empty_target = nearest(position, available_empty)
+        if empty_target is not None:
+            return move_toward(position, empty_target), empty_target, crop
+    return ["PASS"], None, None
 
 
 def farmer_action(
@@ -166,37 +234,47 @@ def farmer_action(
     day: int,
     policy: FarmPolicy,
 ) -> Action:
-    current_tile = tiles[position[1]][position[0]]
-    plans = plan_by_crop(policy)
+    action, _, _ = unit_action_plan(
+        tiles=tiles, position=position, inventory=inventory, seeds=seeds,
+        day=day, policy=policy,
+    )
+    return action
 
-    if sum(max(0, int(amount)) for amount in inventory.values()) > 0:
-        shed_target = nearest(position, shed_access_positions(len(tiles)))
-        return ["DROP"] if position == shed_target else move_toward(position, shed_target)
 
-    if isinstance(current_tile, dict) and current_tile.get("crop") in plans:
-        plan = plans[current_tile["crop"]]
-        age = day - int(current_tile.get("planted_day", day))
-        if not current_tile.get("watered_today", False):
-            return ["WATER"]
-        if age >= plan.harvest_age_days and int(current_tile.get("yield_units", 0)) > 0:
-            return ["HARVEST"]
+def assign_unit_actions(
+    *,
+    tiles: list[list[Tile]],
+    positions: list[Position],
+    inventories: list[dict[str, int]],
+    seeds: dict[str, int],
+    day: int,
+    policy: FarmPolicy,
+) -> list[Action]:
+    """Greedily assign distinct field targets to farmer first, then hands."""
+    reserved_targets: set[Position] = set()
+    planned_plants: dict[str, int] = {}
+    available_seeds = {crop: int(count) for crop, count in seeds.items()}
+    actions: list[Action] = []
 
-    harvest_target = nearest(position, harvestable_positions(tiles, day, policy))
-    if harvest_target is not None:
-        return move_toward(position, harvest_target)
-
-    water_target = nearest(position, unwatered_positions(tiles, policy))
-    if water_target is not None:
-        return move_toward(position, water_target)
-
-    crop = next_crop_to_plant(tiles, seeds, day, policy)
-    if crop is not None and current_tile is None:
-        return ["PLANT", crop]
-    if crop is not None:
-        empty_target = nearest(position, empty_positions(tiles))
-        if empty_target is not None:
-            return move_toward(position, empty_target)
-    return ["PASS"]
+    for index, position in enumerate(positions):
+        inventory = inventories[index] if index < len(inventories) else {}
+        action, target, crop = unit_action_plan(
+            tiles=tiles,
+            position=position,
+            inventory=inventory,
+            seeds=available_seeds,
+            day=day,
+            policy=policy,
+            reserved_targets=reserved_targets,
+            planned_plants=planned_plants,
+        )
+        actions.append(action)
+        if target is not None:
+            reserved_targets.add(target)
+        if action and action[0] == "PLANT" and crop is not None:
+            available_seeds[crop] = max(0, available_seeds.get(crop, 0) - 1)
+            planned_plants[crop] = planned_plants.get(crop, 0) + 1
+    return actions
 
 
 def market_actions(
@@ -246,14 +324,22 @@ def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list
     seeds = private.get("seeds", {})
     shed = private.get("shed", {})
     position = (int(farm["farmer"][0]), int(farm["farmer"][1]))
+    hand_positions = [
+        (int(hand[0]), int(hand[1])) for hand in farm.get("hands", [])
+    ]
     day = int(obs.get("day", 0))
     hour = int(obs.get("hour", 0))
+    unit_actions = assign_unit_actions(
+        tiles=tiles,
+        positions=[position, *hand_positions],
+        inventories=inventories,
+        seeds=seeds,
+        day=day,
+        policy=policy,
+    )
     return {
-        "farmer": farmer_action(
-            tiles=tiles, position=position, inventory=inventory,
-            seeds=seeds, day=day, policy=policy,
-        ),
-        "hands": [["PASS"] for _ in farm.get("hands", [])],
+        "farmer": unit_actions[0],
+        "hands": unit_actions[1:],
         "market": market_actions(
             money=float(farm["money"]), shed=shed, seeds=seeds,
             tiles=tiles, day=day, hour=hour,

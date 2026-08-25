@@ -94,6 +94,22 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
   exact hire-cost calculation, and pure hire-decision tests. Hiring remains off
   in the promoted policy until hand task allocation is implemented.
 
+## K-005 progress
+
+Progress: 30%.
+
+1. Complete: verify hiring, lifecycle, inventory, and action-order rules from
+   the installed environment source.
+2. Complete: implement policy-level hiring controls and exact daily costs.
+3. Complete: implement shared farmer/hand task assignment with reserved targets,
+   shared seed budgets, and over-planting protection.
+4. Complete: one-hand smoke comparison over 120 total games; the challenger
+   improved both average and lower-tail results without agent errors.
+5. Next: add task-utilization diagnostics and compare zero, one, and two hands
+   on untouched seeds.
+6. Pending: add worker parameters to the EA genome and perform promotion-grade
+   validation.
+
 ## K-004 protocol
 
 - Genome: crop plot counts, harvest ages, planting stop days, and crop priority.

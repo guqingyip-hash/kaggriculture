@@ -7,9 +7,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, agent,
-                  FarmPolicy, agent_with_policy, fibonacci_hire_cost,
+from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, CropPlan, agent,
+                  FarmPolicy, agent_with_policy, assign_unit_actions, fibonacci_hire_cost,
                   shed_access_positions, should_hire)
+from experiment_agents.one_hand_challenger import ONE_HAND_POLICY
 
 
 def plant(planted_day=0, watered=False, yield_units=1):
@@ -81,6 +82,36 @@ class AgentContractTests(unittest.TestCase):
             money=3000, hires_today=0, day=10, hour=1, policy=policy))
         self.assertFalse(should_hire(
             money=3000, hires_today=0, day=21, hour=0, policy=policy))
+
+    def test_scheduler_assigns_distinct_current_tiles(self):
+        tiles = [[plant(watered=False), None, plant(watered=False)]]
+        actions = assign_unit_actions(
+            tiles=tiles,
+            positions=[(0, 0), (2, 0)],
+            inventories=[{}, {}],
+            seeds={"WHEAT": 0},
+            day=0,
+            policy=ROBUST_W4_C2,
+        )
+        self.assertEqual(actions, [["WATER"], ["WATER"]])
+
+    def test_scheduler_does_not_overplant_crop_target(self):
+        one_plot = FarmPolicy((CropPlan("WHEAT", 1, 10, 4, 25),))
+        actions = assign_unit_actions(
+            tiles=[[None, None]],
+            positions=[(0, 0), (1, 0)],
+            inventories=[{}, {}],
+            seeds={"WHEAT": 2},
+            day=0,
+            policy=one_plot,
+        )
+        self.assertEqual(actions, [["PLANT", "WHEAT"], ["PASS"]])
+
+    def test_one_hand_challenger_hires_at_hour_zero(self):
+        obs = observation(tiles=[[None]], farmer=(0, 0), money=3000)
+        obs["farms"][0]["hires_today"] = 0
+        action = agent_with_policy(obs, ONE_HAND_POLICY)
+        self.assertEqual(action["market"][0], ["HIRE"])
 
     def test_waters_current_wheat_before_harvesting(self):
         action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))
