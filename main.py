@@ -16,6 +16,7 @@ from farm_agent.board import (
 from farm_agent.controller import AgentState, agent_with_policy
 from farm_agent.models import (
     Action,
+    BALANCED8_THREE_HANDS,
     CARROT_4,
     MIXED_2X2,
     ROBUST_W4_C2,
@@ -36,7 +37,7 @@ from farm_agent.planning import (
     should_hire,
 )
 
-POLICY = ROBUST_W4_C2
+POLICY = BALANCED8_THREE_HANDS
 
 
 def agent(obs):
@@ -44,7 +45,8 @@ def agent(obs):
 
 
 __all__ = [
-    "Action", "AgentState", "CARROT_4", "CropPlan", "FarmPolicy",
+    "Action", "AgentState", "BALANCED8_THREE_HANDS", "CARROT_4",
+    "CropPlan", "FarmPolicy",
     "MIXED_2X2", "POLICY", "Position", "ROBUST_W4_C2", "Tile",
     "UnitPlan", "WHEAT_4", "agent", "agent_with_policy",
     "assign_unit_actions", "crop_positions", "empty_positions",

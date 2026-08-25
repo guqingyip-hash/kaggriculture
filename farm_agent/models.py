@@ -44,4 +44,12 @@ ROBUST_W4_C2 = FarmPolicy((
     CropPlan("WHEAT", 4, 10, 4, 24),
     CropPlan("CARROT", 2, 20, 2, 25),
 ))
-
+BALANCED8_THREE_HANDS = FarmPolicy(
+    (
+        CropPlan("WHEAT", 4, 10, 3, 26),
+        CropPlan("CARROT", 4, 20, 3, 25),
+    ),
+    max_hands_per_day=3,
+    minimum_cash_after_hire=500,
+    last_hiring_day=25,
+)

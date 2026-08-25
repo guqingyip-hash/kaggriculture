@@ -12,7 +12,8 @@ First Kaggle simulation project and the practical track for studying:
 ## Current status
 
 K-001 through K-004 are complete and K-005 is in progress. The promoted
-deterministic policy manages four wheat and two carrot plots. K-005 has added
+deterministic policy manages four wheat and four carrot plots and hires up to
+three hands per day through day 25. K-005 has added
 daily worker hiring and a shared multi-unit scheduler with target reservation,
 shared seed accounting, and over-planting protection.
 
@@ -80,6 +81,10 @@ Run the staged multi-component screen:
 This jointly compares crop templates, worker counts, and hiring cutoffs. The
 first-stage and finalist seeds are disjoint, and reports are written under
 runs/.
+
+Measure requested-action utilization by unit role:
+
+    python scripts/analyze_utilization.py --policies balanced3 fast2 --seeds 3
 
 ## Project rules
 

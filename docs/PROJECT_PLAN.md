@@ -96,7 +96,7 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 
 ## K-005 progress
 
-Progress: 60%.
+Progress: 75%.
 
 1. Complete: verify hiring, lifecycle, inventory, and action-order rules from
    the installed environment source.
@@ -116,6 +116,12 @@ Progress: 60%.
    universally optimal hand count.
 9. Next: promotion-grade matched validation of BALANCED_8/3/25 and
    FAST_8/2/25, followed by utilization diagnostics for those finalists.
+10. Complete: requested-action utilization diagnostics for every finalist unit.
+11. Complete: 480-game matched validation on untouched seeds; promote
+    BALANCED8_THREE_HANDS after it leads mean, minimum, P10, and worst-20%
+    metrics without agent errors.
+12. Next: dynamic price and inventory components, followed by a joint component
+    screen rather than isolated one-at-a-time promotion.
 
 ## Architecture checkpoint
 

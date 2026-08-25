@@ -7,7 +7,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, CropPlan, agent,
+from main import (BALANCED8_THREE_HANDS, CARROT_4, MIXED_2X2,
+                  ROBUST_W4_C2, CropPlan, agent,
                   FarmPolicy, agent_with_policy, assign_unit_actions, fibonacci_hire_cost,
                   shed_access_positions, should_hire)
 from experiment_agents.one_hand_challenger import ONE_HAND_POLICY
@@ -47,13 +48,27 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["hands"], [["PASS"], ["PASS"]])
         self.assertEqual(action["market"], [])
 
-    def test_default_robust_policy_buys_crop_deficits(self):
+    def test_default_balanced_worker_policy_buys_crop_deficits(self):
         tiles = [[plant(watered=True), None], [None, None]]
         action = agent(observation(tiles=tiles, farmer=(0, 0), seeds=1))
-        self.assertEqual(action["market"], [
+        self.assertEqual(action["market"][:3], [["HIRE"], ["HIRE"], ["HIRE"]])
+        seed_orders = [
+            order for order in action["market"]
+            if order and order[0] == "BUY_SEED"
+        ]
+        self.assertEqual(seed_orders, [
             ["BUY_SEED", "WHEAT", 2],
-            ["BUY_SEED", "CARROT", 2],
+            ["BUY_SEED", "CARROT", 4],
         ])
+
+    def test_default_policy_matches_promoted_k005_finalist(self):
+        self.assertEqual(
+            [(crop.crop, crop.target_plots, crop.harvest_age_days)
+             for crop in BALANCED8_THREE_HANDS.crops],
+            [("WHEAT", 4, 3), ("CARROT", 4, 3)],
+        )
+        self.assertEqual(BALANCED8_THREE_HANDS.max_hands_per_day, 3)
+        self.assertEqual(BALANCED8_THREE_HANDS.last_hiring_day, 25)
 
     def test_promoted_policy_matches_3102_finalist(self):
         self.assertEqual(

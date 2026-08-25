@@ -306,3 +306,42 @@ while BALANCED_8 benefits most from three. Hiring through day 25 repeatedly
 beats an otherwise similar day-20 cutoff. Decision: advance BALANCED_8/3/25 and
 FAST_8/2/25 to a larger matched validation; do not promote from this small
 two-stage screen.
+
+## 2026-08-25 - K-005 utilization and promotion-grade validation
+
+Requested-action utilization was measured over 18 games per finalist on seeds
+10500 through 10502. Active means a non-PASS request; direct work includes
+planting, watering, harvesting, and dropping. These are requested actions, not
+environment-confirmed causal contributions.
+
+| Policy/role | Active | PASS | Move | Direct work |
+|---|---:|---:|---:|---:|
+| BALANCED3 farmer | 71.94% | 28.06% | 46.07% | 25.86% |
+| BALANCED3 hand 1 | 67.51% | 32.49% | 51.01% | 16.50% |
+| BALANCED3 hand 2 | 61.35% | 38.65% | 46.18% | 15.17% |
+| BALANCED3 hand 3 | 57.50% | 42.50% | 43.22% | 14.28% |
+| FAST2 farmer | 78.68% | 21.32% | 50.02% | 28.66% |
+| FAST2 hand 1 | 75.84% | 24.16% | 52.47% | 23.36% |
+| FAST2 hand 2 | 70.59% | 29.41% | 48.24% | 22.34% |
+
+Hand 3 in BALANCED3 has diminishing utilization but is not idle: 57.5% of its
+opportunities request active work and 14.28% request direct production work.
+
+The promotion test used untouched seeds 10000 through 10019, both seats, and
+three frozen opponents. Each policy played 120 games.
+
+| Metric | ROBUST0 | ROBUST2 | FAST8/2 | BALANCED8/3 |
+|---|---:|---:|---:|---:|
+| Win rate | 91.67% | 100% | 100% | 100% |
+| Mean score | 6618.38 | 7450.91 | 7962.22 | 8113.33 |
+| Minimum score | 5540 | 6470 | 6523 | 6713 |
+| Score P10 | 6185.0 | 6983.3 | 7043.9 | 7336.2 |
+| Worst-20% mean score | 6052.83 | 6914.62 | 7024.92 | 7269.21 |
+| Mean difference | +718.21 | +1820.47 | +2300.83 | +2554.83 |
+| Difference P10 | +132.7 | +1420.7 | +1544.4 | +1964.8 |
+| Worst-20% mean difference | -76.96 | +1350.88 | +1514.21 | +1919.92 |
+
+All 480 games completed without agent errors. Decision: promote
+BALANCED8_THREE_HANDS as the default policy. It leads every aggregate metric,
+including minimum score and lower-tail measures. Keep FAST8/2 and ROBUST2 as
+distinct comparison policies for future component and opponent-pool tests.
