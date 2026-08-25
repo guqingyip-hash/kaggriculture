@@ -13,7 +13,7 @@ in a Dynamic Competitive Environment
 |---|---|---|
 | K-001 | Environment, contract, starter, first replay | Complete |
 | K-002 | Reliable rule-based wheat farm agent | Complete |
-| K-003 | Multi-seed and multi-opponent evaluation harness | Pending |
+| K-003 | Multi-seed and multi-opponent evaluation harness | In progress |
 | K-004 | Mixed-variable evolutionary strategy search | Pending |
 | K-005 | State-dependent adaptive optimization agent | Pending |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
@@ -58,6 +58,16 @@ source and schema, rather than inferred from replay output:
 
 The baseline's `harvest_age_days=4`, `target_plots=4`, and
 `last_planting_day=25` are strategy choices, not hidden game rules.
+
+## K-003 sub-stages
+
+1. Complete: JSON experiment reports, multiple seeds, both seats, and all
+   official built-in opponents (`pass`, `random`, `starter`).
+2. Next: freeze K-002 as a champion opponent and support challenger-vs-champion
+   paired comparisons.
+3. Pending: add representative crop policies and a stronger custom opponent
+   pool.
+4. Pending: add lower-tail statistics and controlled strategy comparisons.
 
 ## Research extensions
 

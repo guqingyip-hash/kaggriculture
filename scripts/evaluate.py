@@ -1,0 +1,139 @@
+"""Reproducible multi-opponent evaluation for Kaggriculture agents."""
+
+import argparse
+import json
+import time
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from statistics import mean, median
+
+from kaggle_environments import make
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_AGENT = PROJECT_ROOT / "main.py"
+RUNS_DIR = PROJECT_ROOT / "runs"
+BUILT_IN_OPPONENTS = ("pass", "random", "starter")
+
+
+def report_path(path: Path) -> str:
+    """Avoid storing a user's absolute local project path in reports."""
+
+    try:
+        return str(path.resolve().relative_to(PROJECT_ROOT))
+    except ValueError:
+        return path.name
+
+
+def play_game(agent_path: Path, opponent: str, seed: int, seat: int) -> dict[str, object]:
+    env = make(
+        "kaggriculture",
+        configuration={"episodeSteps": 720, "seed": seed},
+        debug=False,
+    )
+    agent_spec = str(agent_path.resolve())
+    agents = [agent_spec, opponent] if seat == 0 else [opponent, agent_spec]
+    started = time.perf_counter()
+    env.run(agents)
+    elapsed = time.perf_counter() - started
+
+    final_step = env.steps[-1]
+    own = final_step[seat]
+    rival = final_step[1 - seat]
+    own_score = float(own.reward or 0.0)
+    rival_score = float(rival.reward or 0.0)
+    return {
+        "opponent": opponent,
+        "seed": seed,
+        "seat": seat,
+        "score": own_score,
+        "opponent_score": rival_score,
+        "score_difference": own_score - rival_score,
+        "outcome": "win" if own_score > rival_score else "loss" if own_score < rival_score else "tie",
+        "status": str(own.status),
+        "elapsed_seconds": round(elapsed, 6),
+    }
+
+
+def summarize(records: list[dict[str, object]]) -> dict[str, object]:
+    scores = [float(record["score"]) for record in records]
+    differences = [float(record["score_difference"]) for record in records]
+    elapsed = [float(record["elapsed_seconds"]) for record in records]
+    wins = sum(record["outcome"] == "win" for record in records)
+    losses = sum(record["outcome"] == "loss" for record in records)
+    ties = len(records) - wins - losses
+    return {
+        "games": len(records),
+        "completed": sum(record["status"] == "DONE" for record in records),
+        "wins": wins,
+        "losses": losses,
+        "ties": ties,
+        "win_rate": round(wins / len(records), 4) if records else 0.0,
+        "mean_score": round(mean(scores), 2) if scores else 0.0,
+        "median_score": round(median(scores), 2) if scores else 0.0,
+        "min_score": min(scores) if scores else 0.0,
+        "max_score": max(scores) if scores else 0.0,
+        "mean_score_difference": round(mean(differences), 2) if differences else 0.0,
+        "mean_game_seconds": round(mean(elapsed), 4) if elapsed else 0.0,
+    }
+
+
+def build_report(records: list[dict[str, object]], metadata: dict[str, object]) -> dict[str, object]:
+    grouped: dict[str, list[dict[str, object]]] = defaultdict(list)
+    for record in records:
+        grouped[str(record["opponent"])].append(record)
+    return {
+        "metadata": metadata,
+        "overall": summarize(records),
+        "by_opponent": {name: summarize(group) for name, group in sorted(grouped.items())},
+        "games": records,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--agent", type=Path, default=DEFAULT_AGENT)
+    parser.add_argument("--opponents", nargs="+", choices=BUILT_IN_OPPONENTS,
+                        default=list(BUILT_IN_OPPONENTS))
+    parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--start-seed", type=int, default=42)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+
+    if args.seeds <= 0:
+        parser.error("--seeds must be positive")
+    if not args.agent.is_file():
+        parser.error(f"agent file does not exist: {args.agent}")
+
+    records = [
+        play_game(args.agent, opponent, seed, seat)
+        for opponent in args.opponents
+        for seed in range(args.start_seed, args.start_seed + args.seeds)
+        for seat in (0, 1)
+    ]
+    metadata = {
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "agent": report_path(args.agent),
+        "opponents": args.opponents,
+        "start_seed": args.start_seed,
+        "seed_count": args.seeds,
+        "seats": [0, 1],
+        "episode_steps": 720,
+    }
+    report = build_report(records, metadata)
+    output = args.output
+    if output is None:
+        RUNS_DIR.mkdir(exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output = RUNS_DIR / f"evaluation_{stamp}.json"
+    else:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    print(json.dumps(report["overall"], indent=2))
+    print(json.dumps(report["by_opponent"], indent=2))
+    print(f"Report saved to: {output.resolve()}")
+
+
+if __name__ == "__main__":
+    main()

@@ -44,3 +44,25 @@
 | Unit tests | 9/9 passed |
 | Failure fixed | Repeated illegal `DROP` away from the shed |
 | Decision | Keep as K-002 baseline; do not treat random-opponent score as leaderboard evidence |
+
+## 2026-08-25 - K-003 official opponent-pool baseline
+
+| Field | Value |
+|---|---|
+| Version | K-002 baseline evaluated by the new K-003 harness |
+| Opponents | official `pass`, `random`, and `starter` |
+| Seeds | 42, 43, 44 |
+| Seats | 0 and 1 |
+| Episode budget | 18 games, 720 turns each |
+| Completion | 18/18 DONE |
+| Win/loss/tie | 18/0/0 |
+| Mean final coins | 5947.44 |
+| Median final coins | 5952.0 |
+| Range | 5805.0 to 6091.0 |
+| Mean score difference | +3766.0 |
+| Mean simulation time | 0.936 seconds per game |
+| Decision | Keep as a smoke-test pool; add stronger frozen and custom opponents before judging strategy quality |
+
+Per-opponent mean scores were 5895.0 against `pass`, 5909.67 against
+`random`, and 6037.67 against `starter`. The shared dynamic market means an
+opponent can affect our revenue even though farms themselves are separate.

@@ -43,6 +43,13 @@ To save replays as well:
 
     python scripts/run_local.py --seeds 5 --save-replay
 
+Run the K-003 official opponent-pool evaluation:
+
+    python scripts/evaluate.py --seeds 3
+
+The evaluator tests every requested opponent in both seats and writes a
+timestamped JSON report under the ignored local `runs/` directory.
+
 ## Project rules
 
 - Never commit Kaggle credentials or API tokens.
