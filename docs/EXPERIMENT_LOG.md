@@ -128,3 +128,33 @@ Decision: promote `mixed2x2` to the default `POLICY`. It is better on the
 competition-oriented win, non-loss, mean-difference, and relative lower-tail
 metrics. Its lower absolute-score P10 shows higher revenue variability, so the
 promotion is not interpreted as dominance on every risk metric.
+
+## 2026-08-25 - K-004 GA smoke search
+
+This run validated the mixed-variable evolutionary pipeline; it was not a
+promotion-grade search.
+
+| Setting | Value |
+|---|---|
+| Population | 4 |
+| Generations | 2 |
+| EA seed | 2026 |
+| Training seeds | 100 |
+| Held-out seeds | 1000, 1001 |
+| Opponents | frozen wheat, mixed, and carrot |
+| Training games per evaluation | 6 |
+| Held-out games per finalist | 12 |
+
+Best smoke genome: 4 wheat plots, 4 carrot plots, wheat harvest age 2,
+carrot harvest age 3, wheat stop day 20, carrot stop day 25, carrot-first.
+
+| Result | Best genome | K-003 baseline |
+|---|---:|---:|
+| Held-out mean score | 7067.17 | 5593.33 |
+| Held-out mean difference | +1204.25 | +249.83 |
+| Held-out P10 difference | +170.0 | -315.0 |
+| Held-out win rate | 100% | 50% |
+
+Decision: keep the genome as a candidate only. The sample is too small for
+promotion and was designed as a pipeline smoke test. A larger search must use
+more training seeds, and its winner must be retested on a larger untouched set.

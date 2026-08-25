@@ -29,6 +29,13 @@ Accept the competition rules before the entry deadline.
 K-004 will use evolutionary search over crop allocation and timing parameters,
 while preserving the frozen K-003 opponent pool and held-out evaluation seeds.
 
+Run the small K-004 pipeline smoke search:
+
+    python scripts/evolve_policy.py --population 4 --generations 2 --train-seeds 1 --held-out-seeds 2
+
+Search reports are stored under the ignored local `runs/` directory. Smoke
+search winners are not automatically copied into the submission policy.
+
 ## Commands
 
 Run the dependency-free test:

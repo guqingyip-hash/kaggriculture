@@ -14,7 +14,7 @@ in a Dynamic Competitive Environment
 | K-001 | Environment, contract, starter, first replay | Complete |
 | K-002 | Reliable rule-based wheat farm agent | Complete |
 | K-003 | Multi-seed and multi-opponent evaluation harness | Complete |
-| K-004 | Mixed-variable evolutionary strategy search | Pending |
+| K-004 | Mixed-variable evolutionary strategy search | In progress |
 | K-005 | State-dependent adaptive optimization agent | Pending |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
 
@@ -77,3 +77,13 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 - adaptive operator control;
 - decentralized farm-hand task allocation;
 - cell-inspired homeostasis, stress response, and resource allocation.
+
+## K-004 protocol
+
+- Genome: crop plot counts, harvest ages, planting stop days, and crop priority.
+- Repair: 2 to 8 total plots, legal crop harvest windows, and harvest before the
+  end of the season.
+- Fitness: mean score difference plus 0.25 times score-difference P10.
+- Training seeds and held-out seeds are disjoint.
+- The current submission policy is not replaced by a smoke-search winner.
+- Candidate evaluations fail immediately on captured agent stderr.
