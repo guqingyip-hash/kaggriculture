@@ -287,6 +287,17 @@ Status: implementation complete; promoted for broader validation.
 10. Next gate: collect many more independent groups, train a small plan-ranking
     baseline, and test it against the analytical selector on untouched groups.
 
+Cross-model coordination: every Codex, Claude Code, Kimi, or other assistant
+session must read and update `docs/MULTI_MODEL_HANDOFF.md`. The immediate next
+sequence is Gate 0 baseline freeze, Gate 1 dataset-label audit, and only then
+larger data collection or PyTorch training.
+
+ETO research track: begin with transfer across Kaggriculture opponent/Town/
+market tasks, then compare target-only, random-source, fixed-source, and
+adaptive transfer under equal target-game budgets. Cross-competition sources
+are added one at a time after within-domain transfer and negative-transfer
+controls are validated. See `docs/ETO_TRANSFER_ROADMAP.md`.
+
 Promotion rule: generated data, higher activity, or a one-seed mechanism winner
 is never sufficient by itself. The upload entry changes only after matched
 mean, tail, legality, and reproducibility gates pass.

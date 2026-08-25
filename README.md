@@ -45,7 +45,12 @@ Generate plan-ranking records with grouped train/validation/test partitions:
 
 Generated reports, datasets, and replays are local artifacts under ignored
 directories. See `docs/K009_IMPLEMENTATION_REPORT.md` for the exact current
-results and `docs/ARCHITECTURE.md` before extending the agent.
+results and `docs/ARCHITECTURE.md` before extending the agent. Any coding
+model must also read and update `docs/MULTI_MODEL_HANDOFF.md`.
+The long-term medal target and multi-agent design are documented in
+`docs/GOLD_MEDAL_STRATEGY.md`.
+The historical-competition ETO research plan is documented in
+`docs/ETO_TRANSFER_ROADMAP.md`.
 
 ## Research rules
 
