@@ -73,6 +73,14 @@ Controlled crop challengers live under `experiment_agents/`. For example:
 The evaluator stops on captured agent errors, so broken wrappers cannot be
 mistaken for valid low-scoring strategies.
 
+Run the staged multi-component screen:
+
+    python scripts/sweep_components.py --screen-seeds 1 --final-seeds 3 --top 5
+
+This jointly compares crop templates, worker counts, and hiring cutoffs. The
+first-stage and finalist seeds are disjoint, and reports are written under
+runs/.
+
 ## Project rules
 
 - Never commit Kaggle credentials or API tokens.

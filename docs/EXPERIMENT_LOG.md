@@ -282,3 +282,27 @@ large positive marginal effect on average and aggregate lower-tail metrics, so
 the six-plot workload is not yet saturated. However, its minimum observed score
 is lower than the one-hand minimum. Do not promote before measuring per-unit
 PASS rates, useful action counts, and inspecting low-score games.
+
+## 2026-08-25 - K-005 staged multi-component sweep
+
+The experiment jointly varied three crop templates, zero to three hands, and
+hiring cutoffs at days 15, 20, and 25. Zero-hand duplicates were removed,
+leaving 30 combinations. All combinations first played six screening games on
+seed 7000; the top five then played 18 games each on untouched seeds 8000
+through 8002.
+
+| Final rank | Crop template | Hands | Hire cutoff | Fitness | Mean diff | P10 diff | Mean score |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | BALANCED_8 | 3 | 25 | 4662.25 | +2546.50 | +2223 | 7937.72 |
+| 2 | FAST_8 | 2 | 25 | 4291.94 | +2362.44 | +1968 | 7893.11 |
+| 3 | FAST_8 | 3 | 25 | 3941.44 | +2293.44 | +1681 | 7633.94 |
+| 4 | BALANCED_8 | 2 | 25 | 3506.99 | +1971.61 | +1545 | 7437.33 |
+| 5 | BALANCED_8 | 3 | 20 | 3241.78 | +1822.78 | +1481 | 7218.61 |
+
+All finalists won all 18 retest games, so the robust score and lower-tail
+differences determined their order. The main finding is interaction, not a
+universal best worker count: FAST_8 performs better with two than three hands,
+while BALANCED_8 benefits most from three. Hiring through day 25 repeatedly
+beats an otherwise similar day-20 cutoff. Decision: advance BALANCED_8/3/25 and
+FAST_8/2/25 to a larger matched validation; do not promote from this small
+two-stage screen.

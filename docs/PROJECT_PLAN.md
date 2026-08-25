@@ -96,7 +96,7 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 
 ## K-005 progress
 
-Progress: 45%.
+Progress: 60%.
 
 1. Complete: verify hiring, lifecycle, inventory, and action-order rules from
    the installed environment source.
@@ -111,6 +111,11 @@ Progress: 45%.
    the two-hand policy's lowest-score games.
 7. Pending: add worker parameters to the EA genome and perform promotion-grade
    validation.
+8. Complete: staged 30-combination screen over crop template, worker count, and
+   hiring cutoff. Results show strong crop/workforce interaction rather than a
+   universally optimal hand count.
+9. Next: promotion-grade matched validation of BALANCED_8/3/25 and
+   FAST_8/2/25, followed by utilization diagnostics for those finalists.
 
 ## Architecture checkpoint
 
