@@ -2,9 +2,13 @@
 
 ## Dependency direction
 
-The production code follows one-way dependencies:
+The production code follows inward dependencies toward stable data and pure
+queries:
 
-'models -> board -> planning -> controller -> main'
+`models -> board -> {economics, planning, routing} -> controller -> main`
+
+`state`, `memory`, and `validation` are boundary services used by the
+controller. They do not import strategy orchestration.
 
 Higher layers may import lower layers. Lower layers must not import controllers,
 experiment wrappers, evaluation scripts, or the submission entry point.
@@ -16,7 +20,7 @@ experiment wrappers, evaluation scripts, or the submission entry point.
 Owns stable value objects and named policies:
 
 - CropPlan: one crop's plot count, price, harvest age, and planting cutoff;
-- FarmPolicy: crop plans plus worker-hiring controls;
+- FarmPolicy: crop, worker, selling, fertilizer, and animal controls;
 - UnitPlan: an action and the target/crop reservations it creates;
 - named immutable baseline policies.
 
@@ -36,21 +40,43 @@ query helpers here.
 Contains decisions:
 
 - one-unit task planning;
-- multi-unit target reservation and shared-resource accounting;
-- worker hiring;
-- selling and seed purchasing.
+- multi-unit target reservation and shared-resource accounting through one
+  SchedulingLedger.
 
 Future task types should produce UnitPlan objects. This keeps reservations
 explicit and avoids positional tuples with undocumented meanings.
 
+### farm_agent.economics
+
+Owns the shared cash budget and ordered market queue: hiring, selling, animal
+and fertilizer purchasing, and seed purchasing. Unit planning does not spend
+money or emit market orders.
+
+### farm_agent.state
+
+AgentState.from_observation() is the only typed adapter for the environment's
+loose dictionary schema. Environment-key parsing belongs here.
+
+### farm_agent.routing
+
+Turns a task target into the next legal shortest-path movement action. Task
+selection must not encode its own movement policy.
+
+### farm_agent.validation
+
+Normalizes the final submission against the official unit and market action
+contract. Invalid unit actions degrade to PASS; malformed market orders are
+removed before submission.
+
+### farm_agent.memory
+
+Maintains per-player, per-episode telemetry in process. It has no filesystem,
+network, or console side effects and resets when a new episode starts.
+
 ### farm_agent.controller
 
-AgentState.from_observation() is the boundary between the environment's loose
-dictionary schema and internal typed data. The controller coordinates planning
-and returns the Kaggle action contract.
-
-Environment-key handling belongs here. Planning code should not repeatedly
-parse raw observations.
+The controller is intentionally thin: parse state, update memory, invoke unit
+and economic planners, validate the proposed submission, and record actions.
 
 ### main.py
 
@@ -77,4 +103,3 @@ project root so main.py can import farm_agent. Before a competition upload,
 verify whether the submission accepts a package/zip. If it requires one Python
 file, create and test a deterministic build step that bundles these modules;
 do not manually copy code back into main.py.
-

@@ -345,3 +345,61 @@ All 480 games completed without agent errors. Decision: promote
 BALANCED8_THREE_HANDS as the default policy. It leads every aggregate metric,
 including minimum score and lower-tail measures. Keep FAST8/2 and ROBUST2 as
 distinct comparison policies for future component and opponent-pool tests.
+# K-006 integrated smoke test
+
+- Challenger: `experiment_agents/economic_goose.py`
+- Opponent: built-in random
+- Seeds: 12000-12001, both seats (4 games)
+- Completed: 4/4; agent error turns: 0
+- Mean score: 9264.75
+- Minimum score: 8249.0
+- Mean score difference: +9264.75
+
+Interpretation: the integrated chain is executable, but four random-opponent
+games are only a smoke test. This does not justify promotion or prove that the
+goose/fertilizer/price components each add value. Component ablation and frozen
+opponent evaluation are still required.
+
+## K-006 architecture 7-9 smoke test
+
+- Added: Router, submission Action validator, and in-process episode memory.
+- Challenger: `experiment_agents/economic_goose.py`
+- Opponents: `random`, `starter`
+- Seeds: 12100-12101, both seats
+- Games: 8/8 completed; agent error turns: 0
+- Mean score: 9088.88
+- Minimum score: 7484.0
+- Mean score difference: +7422.25
+
+Decision: architecture components 7-9 pass contract, regression, compilation,
+and whole-episode smoke checks. Do not promote from this sample. Proceed next
+to the separately requested refactor and end-to-end audit.
+
+## K-006 architecture refactor and audit
+
+Structural changes:
+
+- extracted all monetary decisions into `farm_agent/economics.py`;
+- extracted observation parsing into `farm_agent/state.py`;
+- reduced the controller to orchestration only;
+- replaced parallel scheduler dictionaries with a `SchedulingLedger`;
+- retained the existing `main.py` compatibility API;
+- tightened the validator and added the previously omitted official
+  `BUY_LAND` market action.
+
+Audit correction: a hungry animal with no available wheat previously returned
+`PASS` before collecting ready output. It now still harvests products or
+collects fertilizer, while feeding remains the higher priority when wheat is
+available.
+
+Verification: 55/55 tests passed, all production and experiment modules
+compiled, and Git diff checks passed. Repeating the eight-game seeds
+12100-12101 smoke set produced mean 8930.38, minimum 8161, and zero error turns.
+The changed trajectory comes from the audited animal behavior correction, so
+this is not treated as a performance comparison or promotion result.
+
+The promoted default `main.py` also completed a separate four-game smoke test
+on seed 12200, both seats, against `random` and `starter`: 4/4 completed, zero
+error turns, mean score 8405.25, and minimum score 7757. This verifies the
+compatibility entry point after module extraction; the sample is not used for
+strategy promotion.

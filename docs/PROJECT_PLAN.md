@@ -42,6 +42,27 @@ in a Dynamic Competitive Environment
 9. Memory and logging
 10. Evaluation harness
 
+Architecture status after the K-006 expansion:
+
+- 7 Router: complete. Unit planners request a target; `routing.py` owns the
+  deterministic shortest-path movement decision.
+- 8 Action validator: complete. Every submission is normalized at the
+  controller boundary, invalid unit actions degrade to `PASS`, market orders
+  are schema-checked, and the official ten-order limit is enforced.
+- 9 Memory and logging: complete as bounded in-process episode telemetry. It
+  records price deltas, opponent money observations, and submitted operation
+  counts, and resets automatically when a new episode begins. It performs no
+  file, network, or console I/O during competition.
+- Next: architecture refactor and a fresh end-to-end audit. This is deliberately
+  separate from feature introduction so structural changes can be checked
+  against the completed behavior.
+
+Refactor status: complete. Economic planning and observation parsing are now
+separate modules, the controller is an orchestration boundary, scheduler
+reservations use one ledger, and the official action contract has been
+re-audited. The next stage is the expanded EA genome; no policy was promoted
+during refactoring.
+
 ## K-002 verified environment facts
 
 These values were checked against the locally installed Kaggriculture 0.1.0
@@ -170,3 +191,25 @@ Progress: 100%.
    the baseline over 360 total games on untouched seeds.
 8. Complete: promote finalist 3102 as `ROBUST_W4_C2`; reject the brittle 3103
    finalist and close K-004.
+# K-006: economy and production-chain expansion
+
+Status: implementation complete; challenger screening started.
+
+The policy layer now supports four optional, composable components:
+
+- dynamic-price selling with a price ratio, shed-pressure escape hatch, and
+  forced endgame liquidation;
+- fertilizer buying, carrying, routing, and application to selected crops;
+- construction of the structure required by a configured animal;
+- a first goose production chain: buy, pick up, place, feed, care, harvest,
+  collect fertilizer, and route products back to the shed.
+
+`ECONOMIC_GOOSE` is an experimental challenger. The promoted default remains
+`BALANCED8_THREE_HANDS` until a larger multi-opponent, multi-seed evaluation
+shows a robust improvement. The next experiment should ablate the components
+instead of attributing the combined score to any one mechanism.
+
+Router, validation, and episode memory are now also integrated. The combined
+challenger completed an 8-game smoke test on seeds 12100-12101, in both seats
+against `random` and `starter`, with zero error turns. Refactoring and full
+audit remain the next stage; this smoke test is not a promotion test.

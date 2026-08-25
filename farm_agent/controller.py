@@ -1,58 +1,29 @@
-"""Observation adapter and public Agent controller."""
+"""Thin orchestration boundary for the public agent callable."""
 
-from dataclasses import dataclass
 from typing import Any
 
-from .models import Action, FarmPolicy, Position, Tile
-from .planning import assign_unit_actions, market_actions
-
-
-@dataclass(frozen=True)
-class AgentState:
-    tiles: list[list[Tile]]
-    positions: list[Position]
-    inventories: list[dict[str, int]]
-    seeds: dict[str, int]
-    shed: dict[str, int]
-    money: float
-    hires_today: int
-    day: int
-    hour: int
-
-    @classmethod
-    def from_observation(cls, obs: dict[str, Any]) -> "AgentState":
-        player = int(obs["player"])
-        farm = obs["farms"][player]
-        private = obs.get("private", {})
-        farmer = (int(farm["farmer"][0]), int(farm["farmer"][1]))
-        hands = [
-            (int(hand[0]), int(hand[1]))
-            for hand in farm.get("hands", [])
-        ]
-        return cls(
-            tiles=farm["tiles"],
-            positions=[farmer, *hands],
-            inventories=private.get("inventories", []),
-            seeds=private.get("seeds", {}),
-            shed=private.get("shed", {}),
-            money=float(farm["money"]),
-            hires_today=int(farm.get("hires_today", 0)),
-            day=int(obs.get("day", 0)),
-            hour=int(obs.get("hour", 0)),
-        )
+from .models import Action, FarmPolicy
+from .memory import memory_for_player
+from .economics import market_actions
+from .planning import assign_unit_actions
+from .state import AgentState
+from .validation import validate_submission
 
 
 def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list[Any]]:
     state = AgentState.from_observation(obs)
+    memory = memory_for_player(state.player)
+    memory.observe(obs)
     unit_actions: list[Action] = assign_unit_actions(
         tiles=state.tiles,
         positions=state.positions,
         inventories=state.inventories,
         seeds=state.seeds,
+        shed=state.shed,
         day=state.day,
         policy=policy,
     )
-    return {
+    proposed = {
         "farmer": unit_actions[0],
         "hands": unit_actions[1:],
         "market": market_actions(
@@ -64,6 +35,13 @@ def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list
             hour=state.hour,
             hires_today=state.hires_today,
             policy=policy,
+            prices=state.market_prices,
+            market_inventory=state.market_inventory,
+            carried_inventories=state.inventories,
         ),
     }
-
+    validated = validate_submission(
+        proposed, positions=state.positions, tiles=state.tiles
+    )
+    memory.record_submission(validated)
+    return validated

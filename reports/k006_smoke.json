@@ -1,0 +1,108 @@
+{
+  "metadata": {
+    "created_at": "2026-08-25T12:01:48+08:00",
+    "agent": "experiment_agents\\economic_goose.py",
+    "opponents": [
+      "random"
+    ],
+    "start_seed": 12000,
+    "seed_count": 2,
+    "seats": [
+      0,
+      1
+    ],
+    "episode_steps": 720
+  },
+  "overall": {
+    "games": 4,
+    "completed": 4,
+    "agent_error_turns": 0,
+    "wins": 4,
+    "losses": 0,
+    "ties": 0,
+    "win_rate": 1.0,
+    "non_loss_rate": 1.0,
+    "mean_score": 9264.75,
+    "median_score": 9293.0,
+    "min_score": 8249.0,
+    "max_score": 10224.0,
+    "score_p10": 8306.0,
+    "worst_20pct_mean_score": 8249.0,
+    "mean_score_difference": 9264.75,
+    "score_difference_p10": 8306.0,
+    "worst_20pct_mean_difference": 8249.0,
+    "mean_game_seconds": 1.3224
+  },
+  "by_opponent": {
+    "random": {
+      "games": 4,
+      "completed": 4,
+      "agent_error_turns": 0,
+      "wins": 4,
+      "losses": 0,
+      "ties": 0,
+      "win_rate": 1.0,
+      "non_loss_rate": 1.0,
+      "mean_score": 9264.75,
+      "median_score": 9293.0,
+      "min_score": 8249.0,
+      "max_score": 10224.0,
+      "score_p10": 8306.0,
+      "worst_20pct_mean_score": 8249.0,
+      "mean_score_difference": 9264.75,
+      "score_difference_p10": 8306.0,
+      "worst_20pct_mean_difference": 8249.0,
+      "mean_game_seconds": 1.3224
+    }
+  },
+  "games": [
+    {
+      "opponent": "random",
+      "seed": 12000,
+      "seat": 0,
+      "score": 8439.0,
+      "opponent_score": 0.0,
+      "score_difference": 8439.0,
+      "outcome": "win",
+      "status": "DONE",
+      "agent_error_turns": 0,
+      "elapsed_seconds": 1.253455
+    },
+    {
+      "opponent": "random",
+      "seed": 12000,
+      "seat": 1,
+      "score": 10147.0,
+      "opponent_score": 0.0,
+      "score_difference": 10147.0,
+      "outcome": "win",
+      "status": "DONE",
+      "agent_error_turns": 0,
+      "elapsed_seconds": 1.266939
+    },
+    {
+      "opponent": "random",
+      "seed": 12001,
+      "seat": 0,
+      "score": 10224.0,
+      "opponent_score": 0.0,
+      "score_difference": 10224.0,
+      "outcome": "win",
+      "status": "DONE",
+      "agent_error_turns": 0,
+      "elapsed_seconds": 1.404026
+    },
+    {
+      "opponent": "random",
+      "seed": 12001,
+      "seat": 1,
+      "score": 8249.0,
+      "opponent_score": 0.0,
+      "score_difference": 8249.0,
+      "outcome": "win",
+      "status": "DONE",
+      "agent_error_turns": 0,
+      "elapsed_seconds": 1.365124
+    }
+  ]
+}

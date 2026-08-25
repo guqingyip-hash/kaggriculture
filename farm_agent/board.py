@@ -57,6 +57,27 @@ def empty_positions(tiles: list[list[Tile]]) -> list[Position]:
     return positions_matching(tiles, lambda tile: tile is None)
 
 
+def structure_positions(
+    tiles: list[list[Tile]], structure: str, *, occupied: bool | None = None
+) -> list[Position]:
+    def matches(tile: Tile) -> bool:
+        if not isinstance(tile, dict) or tile.get("kind") != structure:
+            return False
+        has_animal = "animal" in tile
+        return occupied is None or has_animal == occupied
+
+    return positions_matching(tiles, matches)
+
+
+def animal_positions(tiles: list[list[Tile]], animal: str | None = None) -> list[Position]:
+    return positions_matching(
+        tiles,
+        lambda tile: isinstance(tile, dict)
+        and "animal" in tile
+        and (animal is None or tile.get("animal") == animal),
+    )
+
+
 def shed_access_positions(board_size: int) -> list[Position]:
     half = board_size // 2
     return [(half - 1, half - 1), (half, half - 1), (half - 1, half), (half, half)]
@@ -95,4 +116,3 @@ def harvestable_positions(
         )
 
     return positions_matching(tiles, harvestable)
-

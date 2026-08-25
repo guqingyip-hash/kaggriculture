@@ -1,34 +1,64 @@
-"""Unit-task scheduling and market planning."""
+"""Unit-task generation and scheduling.
+
+Public economic helpers are re-exported for backward compatibility.
+"""
+
+from dataclasses import dataclass, field
 
 from .board import (
+    animal_positions,
     crop_positions,
     empty_positions,
     harvestable_positions,
     is_valid_position,
-    move_toward,
     nearest,
     plan_by_crop,
+    positions_matching,
     shed_access_positions,
+    structure_positions,
     unwatered_positions,
 )
 from .models import Action, FarmPolicy, Position, Tile, UnitPlan
+from .routing import next_route_action
+from .economics import fibonacci_hire_cost, market_actions, should_hire
 
 
-def fibonacci_hire_cost(hires_today: int, multiplier: int = 1) -> int:
-    a, b = 1, 1
-    for _ in range(max(0, int(hires_today))):
-        a, b = b, a + b
-    return int(multiplier) * a
+def _route(tiles: list[list[Tile]], current: Position, target: Position) -> Action:
+    return next_route_action(tiles, current, target)
 
 
-def should_hire(
-    *, money: float, hires_today: int, day: int, hour: int, policy: FarmPolicy
-) -> bool:
-    if policy.max_hands_per_day <= 0 or hires_today >= policy.max_hands_per_day:
-        return False
-    if day > policy.last_hiring_day or hour != 0:
-        return False
-    return money - fibonacci_hire_cost(hires_today) >= policy.minimum_cash_after_hire
+@dataclass
+class SchedulingLedger:
+    """Mutable per-turn resource reservations shared by all unit planners."""
+
+    seeds: dict[str, int]
+    shed: dict[str, int]
+    reserved_targets: set[Position] = field(default_factory=set)
+    planned_plants: dict[str, int] = field(default_factory=dict)
+    planned_builds: dict[str, int] = field(default_factory=dict)
+
+    @classmethod
+    def from_state(
+        cls, seeds: dict[str, int], shed: dict[str, int] | None
+    ) -> "SchedulingLedger":
+        return cls(
+            seeds={crop: int(count) for crop, count in seeds.items()},
+            shed={item: int(count) for item, count in (shed or {}).items()},
+        )
+
+    def commit(self, plan: UnitPlan) -> None:
+        if plan.target is not None:
+            self.reserved_targets.add(plan.target)
+        if plan.planted_crop is not None and plan.action[0] == "PLANT":
+            crop = plan.planted_crop
+            self.seeds[crop] = max(0, self.seeds.get(crop, 0) - 1)
+            self.planned_plants[crop] = self.planned_plants.get(crop, 0) + 1
+        if plan.action[0] == "PICKUP" and len(plan.action) > 1:
+            item = str(plan.action[1])
+            self.shed[item] = max(0, self.shed.get(item, 0) - 1)
+        if plan.action[0].startswith("BUILD_"):
+            structure = plan.action[0].removeprefix("BUILD_")
+            self.planned_builds[structure] = self.planned_builds.get(structure, 0) + 1
 
 
 def next_crop_to_plant(
@@ -63,27 +93,87 @@ def plan_unit_action(
     position: Position,
     inventory: dict[str, int],
     seeds: dict[str, int],
+    shed: dict[str, int] | None = None,
     day: int,
     policy: FarmPolicy,
     reserved_targets: set[Position] | None = None,
     planned_plants: dict[str, int] | None = None,
+    planned_builds: dict[str, int] | None = None,
 ) -> UnitPlan:
     reserved = reserved_targets if reserved_targets is not None else set()
     planned = planned_plants if planned_plants is not None else {}
+    stored = shed if shed is not None else {}
+    builds = planned_builds if planned_builds is not None else {}
     if not is_valid_position(tiles, position):
         return UnitPlan(["PASS"])
 
     current_tile = tiles[position[1]][position[0]]
     crop_plans = plan_by_crop(policy)
 
+    animal_plan = policy.animal
+    carried_animal = int(inventory.get(animal_plan.animal, 0)) > 0
+    empty_structures = _available(
+        structure_positions(tiles, animal_plan.structure, occupied=False), reserved
+    )
+    if carried_animal and empty_structures:
+        target = nearest(position, empty_structures)
+        action = (["PLACE", animal_plan.animal]
+                  if position == target else _route(tiles, position, target))
+        return UnitPlan(action, target)
+
+    animals = _available(animal_positions(tiles, animal_plan.animal), reserved)
+    carrying_wheat = int(inventory.get("WHEAT", 0)) > 0
+    hungry = [p for p in animals if not tiles[p[1]][p[0]].get("fed_today", False)]
+    if carrying_wheat and hungry:
+        target = nearest(position, hungry)
+        return UnitPlan(["FEED"] if position == target else _route(tiles, position, target), target)
+
+    carrying_fertilizer = int(inventory.get("FERTILIZER", 0)) > 0
+    fertilizer_targets = _available(
+        positions_matching(
+            tiles,
+            lambda tile: isinstance(tile, dict)
+            and tile.get("kind") == "PLANT"
+            and tile.get("crop") in policy.fertilizer.target_crops
+            and int(tile.get("fertilized_until_day", -1)) < day,
+        ),
+        reserved,
+    )
+    if carrying_fertilizer and policy.fertilizer.enabled and fertilizer_targets:
+        target = nearest(position, fertilizer_targets)
+        return UnitPlan(["FERTILIZE"] if position == target else _route(tiles, position, target), target)
+
     if sum(max(0, int(amount)) for amount in inventory.values()) > 0:
         target = nearest(position, shed_access_positions(len(tiles)))
         if target is None:
             return UnitPlan(["PASS"])
-        action = ["DROP"] if position == target else move_toward(position, target)
+        action = ["DROP"] if position == target else _route(tiles, position, target)
         return UnitPlan(action, target)
 
+    # Productive shed pickups take priority over ordinary crop work. The
+    # inventory itself records the intent on subsequent turns.
+    shed_tiles = shed_access_positions(len(tiles))
+    at_shed = position in shed_tiles
+    if animal_plan.target_count > 0 and empty_structures and int(stored.get(animal_plan.animal, 0)) > 0:
+        target = nearest(position, shed_tiles)
+        return UnitPlan(["PICKUP", animal_plan.animal] if at_shed else _route(tiles, position, target), target)
+    if hungry and int(stored.get("WHEAT", 0)) > 0:
+        target = nearest(position, shed_tiles)
+        return UnitPlan(["PICKUP", "WHEAT"] if at_shed else _route(tiles, position, target), target)
+    if policy.fertilizer.enabled and fertilizer_targets and int(stored.get("FERTILIZER", 0)) > 0:
+        target = nearest(position, shed_tiles)
+        return UnitPlan(["PICKUP", "FERTILIZER"] if at_shed else _route(tiles, position, target), target)
+
     if position not in reserved and isinstance(current_tile, dict):
+        if "animal" in current_tile:
+            if int(current_tile.get("yield_units", 0)) > 0:
+                return UnitPlan(["HARVEST"], position)
+            if animal_plan.collect_fertilizer and current_tile.get("fertilizer_available", False):
+                return UnitPlan(["COLLECT_FERTILIZER"], position)
+            if (animal_plan.care and current_tile.get("fed_today", False)
+                    and not current_tile.get("cared_today", False)):
+                return UnitPlan(["CARE"], position)
+            return UnitPlan(["PASS"], position)
         crop_plan = crop_plans.get(current_tile.get("crop"))
         if crop_plan is not None:
             age = day - int(current_tile.get("planted_day", day))
@@ -100,14 +190,26 @@ def plan_unit_action(
         _available(harvestable_positions(tiles, day, policy), reserved),
     )
     if target is not None:
-        return UnitPlan(move_toward(position, target), target)
+        return UnitPlan(_route(tiles, position, target), target)
+
+    # Buildings are created only when the configured animal chain needs them.
+    existing_structures = len(structure_positions(tiles, animal_plan.structure))
+    if (
+        animal_plan.target_count > existing_structures + builds.get(animal_plan.structure, 0)
+        and day <= animal_plan.last_purchase_day
+    ):
+        if current_tile is None and position not in reserved:
+            return UnitPlan([f"BUILD_{animal_plan.structure}"], position)
+        target = nearest(position, _available(empty_positions(tiles), reserved))
+        if target is not None:
+            return UnitPlan(_route(tiles, position, target), target)
 
     target = nearest(
         position,
         _available(unwatered_positions(tiles, policy), reserved),
     )
     if target is not None:
-        return UnitPlan(move_toward(position, target), target)
+        return UnitPlan(_route(tiles, position, target), target)
 
     crop = next_crop_to_plant(tiles, seeds, day, policy, planned)
     if crop is None:
@@ -117,7 +219,7 @@ def plan_unit_action(
 
     target = nearest(position, _available(empty_positions(tiles), reserved))
     if target is not None:
-        return UnitPlan(move_toward(position, target), target)
+        return UnitPlan(_route(tiles, position, target), target)
     return UnitPlan(["PASS"])
 
 
@@ -127,12 +229,11 @@ def assign_unit_actions(
     positions: list[Position],
     inventories: list[dict[str, int]],
     seeds: dict[str, int],
+    shed: dict[str, int] | None = None,
     day: int,
     policy: FarmPolicy,
 ) -> list[Action]:
-    reserved_targets: set[Position] = set()
-    planned_plants: dict[str, int] = {}
-    available_seeds = {crop: int(count) for crop, count in seeds.items()}
+    ledger = SchedulingLedger.from_state(seeds, shed)
     actions: list[Action] = []
 
     for index, position in enumerate(positions):
@@ -140,19 +241,16 @@ def assign_unit_actions(
             tiles=tiles,
             position=position,
             inventory=inventories[index] if index < len(inventories) else {},
-            seeds=available_seeds,
+            seeds=ledger.seeds,
+            shed=ledger.shed,
             day=day,
             policy=policy,
-            reserved_targets=reserved_targets,
-            planned_plants=planned_plants,
+            reserved_targets=ledger.reserved_targets,
+            planned_plants=ledger.planned_plants,
+            planned_builds=ledger.planned_builds,
         )
         actions.append(unit_plan.action)
-        if unit_plan.target is not None:
-            reserved_targets.add(unit_plan.target)
-        if unit_plan.planted_crop is not None and unit_plan.action[0] == "PLANT":
-            crop = unit_plan.planted_crop
-            available_seeds[crop] = max(0, available_seeds.get(crop, 0) - 1)
-            planned_plants[crop] = planned_plants.get(crop, 0) + 1
+        ledger.commit(unit_plan)
     return actions
 
 
@@ -167,51 +265,3 @@ def farmer_action(
         day=day,
         policy=policy,
     ).action
-
-
-def market_actions(
-    *,
-    money: float,
-    shed: dict[str, int],
-    seeds: dict[str, int],
-    tiles: list[list[Tile]],
-    day: int,
-    policy: FarmPolicy,
-    hour: int = 0,
-    hires_today: int = 0,
-) -> list[Action]:
-    actions: list[Action] = []
-    remaining_money = int(money)
-    planned_hires = int(hires_today)
-    while should_hire(
-        money=remaining_money,
-        hires_today=planned_hires,
-        day=day,
-        hour=hour,
-        policy=policy,
-    ):
-        actions.append(["HIRE"])
-        remaining_money -= fibonacci_hire_cost(planned_hires)
-        planned_hires += 1
-
-    for crop_plan in policy.crops:
-        stored = int(shed.get(crop_plan.crop, 0))
-        if stored > 0:
-            actions.append(["SELL", crop_plan.crop, stored])
-
-    for crop_plan in policy.crops:
-        if day > crop_plan.last_planting_day:
-            continue
-        active = len(crop_positions(tiles, crop_plan.crop))
-        deficit = max(
-            0,
-            crop_plan.target_plots
-            - active
-            - int(seeds.get(crop_plan.crop, 0)),
-        )
-        quantity = min(deficit, remaining_money // crop_plan.seed_price)
-        if quantity > 0:
-            actions.append(["BUY_SEED", crop_plan.crop, quantity])
-            remaining_money -= quantity * crop_plan.seed_price
-    return actions
-
