@@ -13,7 +13,14 @@ from farm_agent.board import (
     shed_access_positions,
     unwatered_positions,
 )
-from farm_agent.controller import agent_with_policy
+from farm_agent.adaptive import (
+    STRATEGIES,
+    StrategyDecision,
+    adaptive_agent,
+    desired_strategy,
+    select_strategy,
+)
+from farm_agent.controller import act_with_policy, agent_with_policy
 from farm_agent.economics import (
     fibonacci_hire_cost,
     market_actions,
@@ -70,12 +77,13 @@ __all__ = [
     "EpisodeMemory", "OpponentChange", "OpponentSnapshot",
     "CropPlan", "FarmPolicy",
     "ECONOMIC_GOOSE", "FertilizerPlan", "MIXED_2X2", "POLICY", "Position", "ROBUST_W4_C2", "SellingPlan", "Tile",
-    "UnitPlan", "WHEAT_4", "agent", "agent_with_policy",
+    "STRATEGIES", "StrategyDecision", "UnitPlan", "WHEAT_4", "act_with_policy",
+    "adaptive_agent", "agent", "agent_with_policy",
     "assign_unit_actions", "crop_positions", "empty_positions",
     "farmer_action", "fibonacci_hire_cost", "harvestable_positions",
     "is_crop", "manhattan_distance", "market_actions", "move_toward",
     "memory_for_player", "nearest", "next_crop_to_plant", "next_route_action",
-    "observe_opponent", "opponent_change",
+    "desired_strategy", "observe_opponent", "opponent_change", "select_strategy",
     "plan_by_crop", "plan_unit_action",
     "positions_matching", "shed_access_positions", "should_hire",
     "unwatered_positions", "validate_market_actions", "validate_submission",

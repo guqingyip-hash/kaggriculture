@@ -88,6 +88,10 @@ class EpisodeMemory:
     action_counts: dict[str, int] = field(default_factory=dict)
     opponent_snapshot: OpponentSnapshot | None = None
     opponent_change: OpponentChange = field(default_factory=OpponentChange)
+    active_strategy: str = "EXTENDED"
+    pending_strategy: str | None = None
+    pending_strategy_count: int = 0
+    strategy_switches: int = 0
 
     def reset(self) -> None:
         self.last_step = -1
@@ -98,6 +102,36 @@ class EpisodeMemory:
         self.action_counts.clear()
         self.opponent_snapshot = None
         self.opponent_change = OpponentChange()
+        self.active_strategy = "EXTENDED"
+        self.pending_strategy = None
+        self.pending_strategy_count = 0
+        self.strategy_switches = 0
+
+    def confirm_strategy(
+        self, desired: str, *, confirmations: int = 3, immediate: bool = False
+    ) -> str:
+        """Apply hysteresis so noisy public signals do not thrash policies."""
+        if desired == self.active_strategy:
+            self.pending_strategy = None
+            self.pending_strategy_count = 0
+            return self.active_strategy
+        if immediate:
+            self.active_strategy = desired
+            self.pending_strategy = None
+            self.pending_strategy_count = 0
+            self.strategy_switches += 1
+            return self.active_strategy
+        if self.pending_strategy != desired:
+            self.pending_strategy = desired
+            self.pending_strategy_count = 1
+        else:
+            self.pending_strategy_count += 1
+        if self.pending_strategy_count >= max(1, confirmations):
+            self.active_strategy = desired
+            self.pending_strategy = None
+            self.pending_strategy_count = 0
+            self.strategy_switches += 1
+        return self.active_strategy
 
     def observe(self, obs: dict[str, Any]) -> None:
         step = int(obs.get("step", int(obs.get("day", 0)) * 24

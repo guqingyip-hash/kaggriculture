@@ -375,6 +375,33 @@ Decision: architecture components 7-9 pass contract, regression, compilation,
 and whole-episode smoke checks. Do not promote from this sample. Proceed next
 to the separately requested refactor and end-to-end audit.
 
+## Adaptive selector and final 360-game opponent-pool validation
+
+Implemented five state-dependent profiles: the extended base policy, wheat and
+carrot counter-policies, a cash-pressure recovery policy, and an endgame policy.
+Three-step hysteresis prevents ordinary strategy oscillation; endgame switching
+is immediate. The controller was split so one parsed observation can be used by
+the observer, selector, and chosen policy without duplicate memory updates.
+
+The final gate used `random`, `starter`, `k002_champion`, `k003_mixed`,
+`k003_carrot`, `k004_robust`, `k005_fast`, `k005_balanced`, and
+`k006_economic`; seeds 20000-20009; and both player seats. This produced 180
+games per candidate and 360 games total.
+
+Adaptive results: 180/180 complete, zero error turns, 180 wins, mean 10874.06,
+minimum 8922, P10 9905.5, worst-20% mean 9863.03, mean difference +5404.94,
+and difference P10 +2565.7.
+
+Fixed extended results: 180/180 complete, zero error turns, 180 wins, mean
+11250.74, minimum 9499, P10 10534.2, worst-20% mean 10433.56, mean difference
++5805.48, and difference P10 +3029.9.
+
+The adaptive version loses 376.68 mean score and is also worse on every
+reported lower-tail metric. It is therefore not promoted. Reports are stored
+as `reports/final_adaptive_20000_20009.json` and
+`reports/final_fixed_20000_20009.json`. The fixed extended policy remains the
+current submission candidate.
+
 ## K-006 architecture refactor and audit
 
 Structural changes:

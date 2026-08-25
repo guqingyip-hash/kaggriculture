@@ -10,10 +10,10 @@ from .state import AgentState
 from .validation import validate_submission
 
 
-def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list[Any]]:
-    state = AgentState.from_observation(obs)
-    memory = memory_for_player(state.player)
-    memory.observe(obs)
+def act_with_policy(
+    obs: dict[str, Any], state: AgentState, policy: FarmPolicy
+) -> dict[str, list[Any]]:
+    """Execute one already-selected policy without observing twice."""
     unit_actions: list[Action] = assign_unit_actions(
         tiles=state.tiles,
         positions=state.positions,
@@ -43,5 +43,13 @@ def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list
     validated = validate_submission(
         proposed, positions=state.positions, tiles=state.tiles
     )
-    memory.record_submission(validated)
     return validated
+
+
+def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list[Any]]:
+    state = AgentState.from_observation(obs)
+    memory = memory_for_player(state.player)
+    memory.observe(obs)
+    action = act_with_policy(obs, state, policy)
+    memory.record_submission(action)
+    return action

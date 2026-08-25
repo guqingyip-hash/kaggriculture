@@ -15,7 +15,7 @@ in a Dynamic Competitive Environment
 | K-002 | Reliable rule-based wheat farm agent | Complete |
 | K-003 | Multi-seed and multi-opponent evaluation harness | Complete |
 | K-004 | Mixed-variable evolutionary strategy search | Complete |
-| K-005 | State-dependent adaptive optimization agent | In progress |
+| K-005 | State-dependent adaptive optimization agent | Complete (not promoted) |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
 
 ## Evaluation metrics
@@ -83,6 +83,35 @@ extended smoke finalist remains an experiment wrapper rather than the default.
 - Archive self-play validation: complete with zero error logs.
 - Next gate: commit the current candidate so the leaderboard artifact has an
   immutable source revision, then submit the generated tar.gz.
+
+## Adaptive strategy switching and final pool gate
+
+Status: implementation and promotion-grade local validation complete.
+
+The controller now supports policy injection without reparsing observations or
+double-counting memory. The adaptive selector can switch among `EXTENDED`,
+`WHEAT_COUNTER`, `CARROT_COUNTER`, `RECOVERY`, and `ENDGAME`. Ordinary switches
+require three consecutive observations, while endgame liquidation switches
+immediately. The selector uses only public opponent information.
+
+Final validation used nine opponents, seeds 20000-20009, and both player seats:
+180 games per candidate and 360 games in total. Both candidates completed every
+game, won every game, and produced zero agent-error turns.
+
+| Metric | Adaptive | Fixed extended |
+|---|---:|---:|
+| Mean score | 10874.06 | 11250.74 |
+| Minimum score | 8922 | 9499 |
+| Score P10 | 9905.5 | 10534.2 |
+| Worst-20% mean score | 9863.03 | 10433.56 |
+| Mean score difference | +5404.94 | +5805.48 |
+| Difference P10 | +2565.7 | +3029.9 |
+
+Decision: retain the adaptive mechanism as an experimental component, but do
+not promote its current thresholds or profiles. The fixed extended policy wins
+every aggregate and lower-tail gate, so it remains the leaderboard candidate.
+The next adaptive iteration must learn or tune switch conditions from paired
+data instead of relying on hand-written crop-count thresholds.
 
 ## K-002 verified environment facts
 
