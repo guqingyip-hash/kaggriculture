@@ -20,6 +20,9 @@ class CropPlan:
 @dataclass(frozen=True)
 class FarmPolicy:
     crops: tuple[CropPlan, ...]
+    max_hands_per_day: int = 0
+    minimum_cash_after_hire: int = 0
+    last_hiring_day: int = 29
 
 
 WHEAT_4 = FarmPolicy((CropPlan("WHEAT", 4, 10, 4, 25),))
@@ -87,6 +90,26 @@ def shed_access_positions(board_size: int) -> list[Position]:
 
 def plan_by_crop(policy: FarmPolicy) -> dict[str, CropPlan]:
     return {plan.crop: plan for plan in policy.crops}
+
+
+def fibonacci_hire_cost(hires_today: int, multiplier: int = 1) -> int:
+    """Mirror the environment's daily hire-price sequence: 1, 1, 2, 3, ..."""
+    a, b = 1, 1
+    for _ in range(max(0, int(hires_today))):
+        a, b = b, a + b
+    return int(multiplier) * a
+
+
+def should_hire(
+    *, money: float, hires_today: int, day: int, hour: int, policy: FarmPolicy
+) -> bool:
+    """Decide whether to request one hand; the hand becomes usable next turn."""
+    if policy.max_hands_per_day <= 0 or hires_today >= policy.max_hands_per_day:
+        return False
+    if day > policy.last_hiring_day or hour != 0:
+        return False
+    cost = fibonacci_hire_cost(hires_today)
+    return money - cost >= policy.minimum_cash_after_hire
 
 
 def unwatered_positions(tiles: list[list[Tile]], policy: FarmPolicy) -> list[Position]:
@@ -183,15 +206,23 @@ def market_actions(
     seeds: dict[str, int],
     tiles: list[list[Tile]],
     day: int,
+    hour: int = 0,
+    hires_today: int = 0,
     policy: FarmPolicy,
 ) -> list[Action]:
     actions: list[Action] = []
+    remaining_money = int(money)
+    if should_hire(
+        money=money, hires_today=hires_today, day=day, hour=hour, policy=policy
+    ):
+        actions.append(["HIRE"])
+        remaining_money -= fibonacci_hire_cost(hires_today)
+
     for plan in policy.crops:
         stored = int(shed.get(plan.crop, 0))
         if stored > 0:
             actions.append(["SELL", plan.crop, stored])
 
-    remaining_money = int(money)
     for plan in policy.crops:
         if day > plan.last_planting_day:
             continue
@@ -216,6 +247,7 @@ def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list
     shed = private.get("shed", {})
     position = (int(farm["farmer"][0]), int(farm["farmer"][1]))
     day = int(obs.get("day", 0))
+    hour = int(obs.get("hour", 0))
     return {
         "farmer": farmer_action(
             tiles=tiles, position=position, inventory=inventory,
@@ -224,7 +256,8 @@ def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list
         "hands": [["PASS"] for _ in farm.get("hands", [])],
         "market": market_actions(
             money=float(farm["money"]), shed=shed, seeds=seeds,
-            tiles=tiles, day=day, policy=policy,
+            tiles=tiles, day=day, hour=hour,
+            hires_today=int(farm.get("hires_today", 0)), policy=policy,
         ),
     }
 

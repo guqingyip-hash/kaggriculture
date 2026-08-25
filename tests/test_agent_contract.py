@@ -8,7 +8,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, agent,
-                  agent_with_policy, shed_access_positions)
+                  FarmPolicy, agent_with_policy, fibonacci_hire_cost,
+                  shed_access_positions, should_hire)
 
 
 def plant(planted_day=0, watered=False, yield_units=1):
@@ -58,6 +59,28 @@ class AgentContractTests(unittest.TestCase):
               plan.last_planting_day) for plan in ROBUST_W4_C2.crops],
             [("WHEAT", 4, 4, 24), ("CARROT", 2, 2, 25)],
         )
+
+    def test_daily_hire_cost_uses_fibonacci_sequence(self):
+        self.assertEqual([fibonacci_hire_cost(n) for n in range(7)],
+                         [1, 1, 2, 3, 5, 8, 13])
+
+    def test_hiring_respects_time_limit_count_and_cash_reserve(self):
+        policy = FarmPolicy(
+            ROBUST_W4_C2.crops,
+            max_hands_per_day=1,
+            minimum_cash_after_hire=500,
+            last_hiring_day=20,
+        )
+        self.assertTrue(should_hire(
+            money=501, hires_today=0, day=10, hour=0, policy=policy))
+        self.assertFalse(should_hire(
+            money=500, hires_today=0, day=10, hour=0, policy=policy))
+        self.assertFalse(should_hire(
+            money=3000, hires_today=1, day=10, hour=0, policy=policy))
+        self.assertFalse(should_hire(
+            money=3000, hires_today=0, day=10, hour=1, policy=policy))
+        self.assertFalse(should_hire(
+            money=3000, hires_today=0, day=21, hour=0, policy=policy))
 
     def test_waters_current_wheat_before_harvesting(self):
         action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))

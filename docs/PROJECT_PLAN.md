@@ -78,6 +78,22 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 - decentralized farm-hand task allocation;
 - cell-inspired homeostasis, stress response, and resource allocation.
 
+## K-005 worker-mechanism facts
+
+- `HIRE` is a market order, processed after the current turn's unit actions;
+  therefore a newly hired hand can first act on the following turn.
+- Hands last for the current day only. At day end their inventories are dropped
+  into the shed, the hands disappear, and `hires_today` resets to zero.
+- Default daily hire prices follow `1, 1, 2, 3, 5, 8, ...`; this is a daily
+  Fibonacci cost sequence, not a persistent salary.
+- Each existing hand receives one independent action per turn and owns a
+  separate inventory at `private.inventories[hand_index + 1]`.
+- Friendly units may share a tile, so collision is legal but duplicated tasks
+  can waste actions.
+- Foundation complete: policy-level hire limits, cash reserve, last hiring day,
+  exact hire-cost calculation, and pure hire-decision tests. Hiring remains off
+  in the promoted policy until hand task allocation is implemented.
+
 ## K-004 protocol
 
 - Genome: crop plot counts, harvest ages, planting stop days, and crop priority.
