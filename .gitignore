@@ -9,6 +9,7 @@ venv/
 replays/
 logs/
 runs/
+reports/
 dist/
 *.tar.gz
 

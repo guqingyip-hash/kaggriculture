@@ -63,6 +63,16 @@ reservations use one ledger, and the official action contract has been
 re-audited. The next stage is the expanded EA genome; no policy was promoted
 during refactoring.
 
+## Extended EA genome
+
+Status: implementation and smoke validation complete; promotion pending.
+
+The original seven-field K-004 `Genome` remains unchanged for reproducibility.
+The versioned `ExtendedGenome` adds labour, dynamic selling, fertilizer, and
+goose-chain variables, with mixed integer/float/boolean/categorical crossover,
+mutation, and repair. The next stage is adaptive strategy switching; the
+extended smoke finalist remains an experiment wrapper rather than the default.
+
 ## K-002 verified environment facts
 
 These values were checked against the locally installed Kaggriculture 0.1.0

@@ -403,3 +403,31 @@ on seed 12200, both seats, against `random` and `starter`: 4/4 completed, zero
 error turns, mean score 8405.25, and minimum score 7757. This verifies the
 compatibility entry point after module extraction; the sample is not used for
 strategy promotion.
+
+## Extended-genome EA smoke search
+
+The versioned 21-field `ExtendedGenome` preserves the original K-004 genome
+while adding labour, selling, fertilizer, and goose-chain variables. A smoke
+search used EA seed 7001, population 4, two generations, one training seed,
+three frozen opponents, and both seats.
+
+The discovered finalist uses W4/C4, wheat harvest age 2, carrot age 3, three
+hands through day 27, immediate selling, no purchased fertilizer, and one goose.
+On the single held-out seed it scored mean 11578.33 versus baseline 8936.83.
+
+A separate untouched-seed check used seeds 15000-15002, three frozen opponents,
+and both seats (18 games per policy):
+
+| Metric | Extended finalist | Current baseline |
+|---|---:|---:|
+| Completed | 18/18 | 18/18 |
+| Error turns | 0 | 0 |
+| Mean score | 11373.11 | 8601.00 |
+| Minimum score | 10894 | 7696 |
+| Score P10 | 10949.3 | 7923.1 |
+| Mean score difference | +5598.39 | +2892.94 |
+| Difference P10 | +5184.4 | +2452.7 |
+
+Decision: freeze as `ga_extended_smoke_7001.py` and advance it to later,
+larger validation. Do not promote: the search budget and opponent diversity are
+still too small, and adaptive strategy switching has not yet been tested.
