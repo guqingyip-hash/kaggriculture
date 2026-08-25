@@ -16,6 +16,7 @@ from scripts.evolve_policy import (
     repair,
     to_policy,
 )
+from experiment_agents.ga_smoke_candidate import GA_SMOKE_POLICY
 
 
 class EvolutionTests(unittest.TestCase):
@@ -38,6 +39,12 @@ class EvolutionTests(unittest.TestCase):
         first = mutate(crossover(BASELINE_GENOME, other, random.Random(7)), random.Random(8), 0.5)
         second = mutate(crossover(BASELINE_GENOME, other, random.Random(7)), random.Random(8), 0.5)
         self.assertEqual(first, second)
+
+    def test_smoke_candidate_wrapper_matches_reported_genome(self):
+        self.assertEqual([plan.crop for plan in GA_SMOKE_POLICY.crops],
+                         ["CARROT", "WHEAT"])
+        self.assertEqual([plan.target_plots for plan in GA_SMOKE_POLICY.crops], [4, 4])
+        self.assertEqual([plan.harvest_age_days for plan in GA_SMOKE_POLICY.crops], [3, 2])
 
 
 if __name__ == "__main__":

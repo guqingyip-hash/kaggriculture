@@ -158,3 +158,33 @@ carrot harvest age 3, wheat stop day 20, carrot stop day 25, carrot-first.
 Decision: keep the genome as a candidate only. The sample is too small for
 promotion and was designed as a pipeline smoke test. A larger search must use
 more training seeds, and its winner must be retested on a larger untouched set.
+
+## 2026-08-25 - K-004 untouched-seed candidate validation
+
+The GA smoke winner was frozen as `ga_smoke_candidate.py` and compared with
+the current `mixed2x2` baseline on seeds 2000 through 2019. Both policies used
+both seats against the same three frozen opponents, producing 120 games per
+policy and 240 games in total. These seeds were not used during GA training or
+the earlier smoke holdout.
+
+| Metric | `mixed2x2` baseline | GA candidate |
+|---|---:|---:|
+| Games completed | 120/120 | 120/120 |
+| Agent-error turns | 0 | 0 |
+| Win rate | 60.00% | 75.00% |
+| Non-loss rate | 76.67% | 75.00% |
+| Mean score | 5938.07 | 5964.82 |
+| Minimum score | 5367 | 5110 |
+| Absolute-score P10 | 5480.0 | 5424.9 |
+| Worst-20% mean score | 5500.50 | 5411.25 |
+| Mean score difference | +213.38 | +308.07 |
+| Score-difference P10 | -143.5 | -381.0 |
+| Worst-20% mean difference | -176.33 | -370.83 |
+
+Decision: do not promote. The candidate improves win rate by 15 percentage
+points and mean difference by 94.69, but loses robustness on every reported
+lower-tail metric. It is especially brittle against the frozen K-002 wheat
+opponent, where its difference P10 is -548.2. The result validates that the EA
+can discover a meaningfully different strategy, but also shows that the current
+fitness underweights tail risk. Keep the candidate for analysis and use a more
+robust objective plus repeated independent searches in the next K-004 step.

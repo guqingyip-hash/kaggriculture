@@ -87,3 +87,18 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 - Training seeds and held-out seeds are disjoint.
 - The current submission policy is not replaced by a smoke-search winner.
 - Candidate evaluations fail immediately on captured agent stderr.
+
+## K-004 progress
+
+Progress: 60%.
+
+1. Complete: mixed-variable genome, legal-value repair, crossover, mutation,
+   tournament selection, elitism, and evaluation caching.
+2. Complete: smoke search with disjoint training and held-out seeds.
+3. Complete: freeze the smoke winner and retest it over 120 untouched-seed
+   games against three frozen opponents.
+4. Finding: the candidate raises win rate and mean score difference, but its
+   lower-tail risk is substantially worse, so it was not promoted.
+5. Next: revise fitness to penalize tail losses more strongly and run several
+   independent searches rather than trusting one EA seed.
+6. Pending: final matched validation of finalists and promotion decision.
