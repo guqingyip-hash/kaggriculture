@@ -7,7 +7,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import CARROT_4, MIXED_2X2, agent, agent_with_policy, shed_access_positions
+from main import (CARROT_4, MIXED_2X2, ROBUST_W4_C2, agent,
+                  agent_with_policy, shed_access_positions)
 
 
 def plant(planted_day=0, watered=False, yield_units=1):
@@ -43,10 +44,20 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["hands"], [["PASS"], ["PASS"]])
         self.assertEqual(action["market"], [])
 
-    def test_default_mixed_policy_buys_only_missing_carrots(self):
+    def test_default_robust_policy_buys_crop_deficits(self):
         tiles = [[plant(watered=True), None], [None, None]]
         action = agent(observation(tiles=tiles, farmer=(0, 0), seeds=1))
-        self.assertEqual(action["market"], [["BUY_SEED", "CARROT", 2]])
+        self.assertEqual(action["market"], [
+            ["BUY_SEED", "WHEAT", 2],
+            ["BUY_SEED", "CARROT", 2],
+        ])
+
+    def test_promoted_policy_matches_3102_finalist(self):
+        self.assertEqual(
+            [(plan.crop, plan.target_plots, plan.harvest_age_days,
+              plan.last_planting_day) for plan in ROBUST_W4_C2.crops],
+            [("WHEAT", 4, 4, 24), ("CARROT", 2, 2, 25)],
+        )
 
     def test_waters_current_wheat_before_harvesting(self):
         action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))

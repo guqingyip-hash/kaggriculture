@@ -210,3 +210,27 @@ structure, but not evidence of a unique optimum. Held-out results contain only
 18 games per finalist and all three searches share the same train/holdout seed
 sets. Decision: advance the 3102 and 3103 winners to a larger untouched-seed
 matched final; do not change the submission policy yet.
+
+## 2026-08-25 - K-004 final promotion test
+
+The baseline and robust finalists 3102 and 3103 each played 120 games on
+untouched seeds 3000 through 3019, using both seats against frozen K-002 wheat,
+K-003 mixed, and K-003 carrot opponents. All 360 games completed without agent
+errors.
+
+| Metric | Baseline | Finalist 3102 | Finalist 3103 |
+|---|---:|---:|---:|
+| Win rate | 61.67% | 92.50% | 75.00% |
+| Non-loss rate | 78.33% | 92.50% | 75.00% |
+| Mean score | 6053.21 | 6494.92 | 6065.98 |
+| Absolute-score P10 | 5586.0 | 5920.9 | 5405.1 |
+| Worst-20% mean score | 5589.12 | 5852.54 | 5362.00 |
+| Mean score difference | +204.81 | +657.66 | +372.58 |
+| Score-difference P10 | -129.6 | +134.0 | -318.5 |
+| Worst-20% mean difference | -226.96 | -101.79 | -335.04 |
+
+Decision: promote finalist 3102 as `ROBUST_W4_C2`. It improves every aggregate
+metric shown above relative to the baseline, including both absolute and
+relative lower-tail measures. Finalist 3103 is rejected because its positive
+mean hides substantially worse tail risk. K-004 is complete; later stages must
+test the promoted policy against broader and stronger opponents.

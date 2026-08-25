@@ -14,8 +14,8 @@ in a Dynamic Competitive Environment
 | K-001 | Environment, contract, starter, first replay | Complete |
 | K-002 | Reliable rule-based wheat farm agent | Complete |
 | K-003 | Multi-seed and multi-opponent evaluation harness | Complete |
-| K-004 | Mixed-variable evolutionary strategy search | In progress |
-| K-005 | State-dependent adaptive optimization agent | Pending |
+| K-004 | Mixed-variable evolutionary strategy search | Complete |
+| K-005 | State-dependent adaptive optimization agent | In progress |
 | K-006 | Multi-agent or cell-inspired research extension | Pending |
 
 ## Evaluation metrics
@@ -93,7 +93,7 @@ The baseline's `harvest_age_days=4`, `target_plots=4`, and
 
 ## K-004 progress
 
-Progress: 75%.
+Progress: 100%.
 
 1. Complete: mixed-variable genome, legal-value repair, crossover, mutation,
    tournament selection, elitism, and evaluation caching.
@@ -107,6 +107,7 @@ Progress: 75%.
    policy.
 6. Complete: three independent searches produced three stronger held-out
    candidates and a recurring four-wheat-plot structure.
-7. Next: freeze the two strongest robust finalists and compare them with the
-   baseline on a larger untouched-seed matched final.
-8. Pending: promotion decision and K-004 closeout.
+7. Complete: freeze the two strongest robust finalists and compare them with
+   the baseline over 360 total games on untouched seeds.
+8. Complete: promote finalist 3102 as `ROBUST_W4_C2`; reject the brittle 3103
+   finalist and close K-004.

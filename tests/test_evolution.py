@@ -18,6 +18,8 @@ from scripts.evolve_policy import (
     to_policy,
 )
 from experiment_agents.ga_smoke_candidate import GA_SMOKE_POLICY
+from experiment_agents.ga_robust_3102 import GA_ROBUST_3102_POLICY
+from experiment_agents.ga_robust_3103 import GA_ROBUST_3103_POLICY
 
 
 class EvolutionTests(unittest.TestCase):
@@ -54,6 +56,18 @@ class EvolutionTests(unittest.TestCase):
         self.assertGreater(brittle["mean_difference"], stable["mean_difference"])
         self.assertLess(brittle["fitness"], stable["fitness"])
         self.assertEqual(brittle["worst_20pct_mean_difference"], -300.0)
+
+    def test_robust_finalist_wrappers_match_reported_genomes(self):
+        self.assertEqual(
+            [(plan.crop, plan.target_plots, plan.harvest_age_days, plan.last_planting_day)
+             for plan in GA_ROBUST_3102_POLICY.crops],
+            [("WHEAT", 4, 4, 24), ("CARROT", 2, 2, 25)],
+        )
+        self.assertEqual(
+            [(plan.crop, plan.target_plots, plan.harvest_age_days, plan.last_planting_day)
+             for plan in GA_ROBUST_3103_POLICY.crops],
+            [("CARROT", 4, 3, 26), ("WHEAT", 4, 2, 24)],
+        )
 
 
 if __name__ == "__main__":
