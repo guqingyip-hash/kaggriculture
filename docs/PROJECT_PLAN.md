@@ -112,6 +112,20 @@ Progress: 45%.
 7. Pending: add worker parameters to the EA genome and perform promotion-grade
    validation.
 
+## Architecture checkpoint
+
+The post-scheduler maintenance review is complete:
+
+- production logic is split into models, board queries, planning, and controller
+  layers under farm_agent;
+- main.py is now a 56-line stable entry point and compatibility facade;
+- UnitPlan replaces the previous undocumented action/target/crop tuple;
+- raw observation parsing is centralized in AgentState;
+- modular Git snapshots now include the exact farm_agent package from the
+  selected revision, preventing future frozen opponents from importing current
+  strategy code;
+- all 33 tests, per-file compilation, and a full local refactor smoke match pass.
+
 ## K-004 protocol
 
 - Genome: crop plot counts, harvest ages, planting stop days, and crop priority.

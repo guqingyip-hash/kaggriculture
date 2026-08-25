@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -59,10 +60,63 @@ def materialize_git_agent(
     suffix = "champion"
     if policy_name is not None:
         marker = "POLICY = WHEAT_4"
-        if marker not in source:
-            raise RuntimeError(f"Revision {revision} does not expose the expected policy marker")
-        source = source.replace(marker, f"POLICY = {policy_name}", 1)
+        if marker in source:
+            source = source.replace(marker, f"POLICY = {policy_name}", 1)
+        elif re.search(r"^POLICY\s*=\s*\w+\s*$", source, flags=re.MULTILINE):
+            source = re.sub(
+                r"^POLICY\s*=\s*\w+\s*$",
+                f"POLICY = {policy_name}",
+                source,
+                count=1,
+                flags=re.MULTILINE,
+            )
+        else:
+            raise RuntimeError(
+                f"Revision {revision} does not expose a replaceable POLICY"
+            )
         suffix = policy_name.lower()
+
+    if "from farm_agent" in source or "import farm_agent" in source:
+        snapshot_root = output_dir / f"{suffix}_{revision}"
+        snapshot_root.mkdir(parents=True, exist_ok=True)
+        snapshot = snapshot_root / "main.py"
+        snapshot.write_text(source, encoding="utf-8")
+        tree = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", revision, "farm_agent"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if tree.returncode != 0:
+            raise RuntimeError(
+                f"Could not list farm_agent package at revision {revision}"
+            )
+        package_files = [
+            path for path in tree.stdout.splitlines()
+            if path.startswith("farm_agent/") and path.endswith(".py")
+        ]
+        if not package_files:
+            raise RuntimeError(
+                f"Revision {revision} imports farm_agent but contains no package files"
+            )
+        for relative_path in package_files:
+            package_source = subprocess.run(
+                ["git", "show", f"{revision}:{relative_path}"],
+                cwd=PROJECT_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if package_source.returncode != 0:
+                raise RuntimeError(
+                    f"Could not extract {relative_path} at revision {revision}"
+                )
+            destination = snapshot_root / Path(relative_path)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(package_source.stdout, encoding="utf-8")
+        return snapshot
+
     output_dir.mkdir(parents=True, exist_ok=True)
     snapshot = output_dir / f"{suffix}_{revision}.py"
     snapshot.write_text(source, encoding="utf-8")

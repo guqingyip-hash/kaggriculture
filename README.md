@@ -11,11 +11,14 @@ First Kaggle simulation project and the practical track for studying:
 
 ## Current status
 
-K-001 through K-003 are complete. The current deterministic baseline manages
-two wheat and two carrot plots, waters them, harvests at the configured ages, returns
-inventory to an official shed-access tile, and sells stored wheat. The test
-suite checks the observation/action contract and the local runner evaluates
-multiple seeds in both player seats.
+K-001 through K-004 are complete and K-005 is in progress. The promoted
+deterministic policy manages four wheat and two carrot plots. K-005 has added
+daily worker hiring and a shared multi-unit scheduler with target reservation,
+shared seed accounting, and over-planting protection.
+
+Production code is split into farm_agent/models.py, board.py, planning.py, and
+controller.py. main.py remains the stable competition entry point and
+compatibility facade. See docs/ARCHITECTURE.md before adding a component.
 
 ## Competition dates
 
@@ -24,12 +27,13 @@ multiple seeds in both player seats.
 
 Accept the competition rules before the entry deadline.
 
-## Next milestone
+## Current research milestone
 
-K-004 will use evolutionary search over crop allocation and timing parameters,
-while preserving the frozen K-003 opponent pool and held-out evaluation seeds.
+K-005 is measuring the marginal value and utilization of hired hands before
+worker parameters are added to the evolutionary genome. The default policy is
+not replaced by a smoke-test winner.
 
-Run the small K-004 pipeline smoke search:
+The K-004 evolutionary search remains reproducible:
 
     python scripts/evolve_policy.py --population 4 --generations 2 --train-seeds 1 --held-out-seeds 2
 
@@ -38,9 +42,9 @@ search winners are not automatically copied into the submission policy.
 
 ## Commands
 
-Run the dependency-free test:
+Run the complete test suite:
 
-    python -m unittest -v tests/test_agent_contract.py
+    python -m unittest discover -s tests -v
 
 After installing the Kaggle environment, run a local episode:
 

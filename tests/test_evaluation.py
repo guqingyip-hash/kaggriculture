@@ -86,6 +86,45 @@ class EvaluationTests(unittest.TestCase):
         written_source = write_mock.call_args.args[0]
         self.assertIn("POLICY = MIXED_2X2", written_source)
 
+    @patch("scripts.evaluate.Path.write_text")
+    @patch("scripts.evaluate.Path.mkdir")
+    @patch("scripts.evaluate.subprocess.run")
+    def test_materializes_modular_agent_with_its_package(
+        self, run_mock, mkdir_mock, write_mock
+    ):
+        run_mock.side_effect = [
+            Mock(
+                returncode=0,
+                stdout=(
+                    "from farm_agent.models import ROBUST_W4_C2\n"
+                    "POLICY = ROBUST_W4_C2\n"
+                ),
+                stderr="",
+            ),
+            Mock(
+                returncode=0,
+                stdout="farm_agent/__init__.py\nfarm_agent/models.py\n",
+                stderr="",
+            ),
+            Mock(returncode=0, stdout="", stderr=""),
+            Mock(returncode=0, stdout="VALUE = 1\n", stderr=""),
+        ]
+        snapshot = materialize_git_agent("mod123", Path("snapshots"))
+        self.assertEqual(
+            snapshot,
+            Path("snapshots/champion_mod123/main.py"),
+        )
+        commands = [call.args[0] for call in run_mock.call_args_list]
+        self.assertIn(
+            ["git", "ls-tree", "-r", "--name-only", "mod123", "farm_agent"],
+            commands,
+        )
+        self.assertIn(
+            ["git", "show", "mod123:farm_agent/models.py"],
+            commands,
+        )
+        self.assertEqual(write_mock.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()
