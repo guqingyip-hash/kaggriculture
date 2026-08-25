@@ -21,6 +21,7 @@ class AgentState:
     market_prices: dict[str, int]
     market_inventory: dict[str, int]
     unlocked_shops: tuple[str, ...]
+    unlocked_quadrants: tuple[str, ...] = ("NW",)
 
     @classmethod
     def from_observation(cls, obs: dict[str, Any]) -> "AgentState":
@@ -45,4 +46,5 @@ class AgentState:
             market_prices=market.get("prices", {}),
             market_inventory=market.get("inventory", {}),
             unlocked_shops=tuple(obs.get("town", {}).get("unlocked_shops", [])),
+            unlocked_quadrants=tuple(farm.get("unlocked_quadrants", ("NW",))),
         )

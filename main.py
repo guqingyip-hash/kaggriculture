@@ -46,6 +46,7 @@ from farm_agent.models import (
     AnimalPlan,
     FertilizerPlan,
     FarmPolicy,
+    LandPlan,
     SellingPlan,
     Position,
     Tile,
@@ -75,7 +76,7 @@ def agent(obs):
 __all__ = [
     "Action", "AgentState", "AnimalPlan", "BALANCED8_THREE_HANDS", "CARROT_4",
     "EpisodeMemory", "OpponentChange", "OpponentSnapshot",
-    "CropPlan", "FarmPolicy",
+    "CropPlan", "FarmPolicy", "LandPlan",
     "ECONOMIC_GOOSE", "FertilizerPlan", "MIXED_2X2", "POLICY", "Position", "ROBUST_W4_C2", "SellingPlan", "Tile",
     "STRATEGIES", "StrategyDecision", "UnitPlan", "WHEAT_4", "act_with_policy",
     "adaptive_agent", "agent", "agent_with_policy",

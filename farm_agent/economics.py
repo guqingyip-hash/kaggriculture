@@ -19,6 +19,7 @@ BASE_PRODUCT_PRICES = {
     "FERTILIZER": 100,
 }
 ANIMAL_COSTS = {"GOOSE": 300, "COW": 400, "SHEEP": 500}
+LAND_PRICES = (1000, 2000, 4000)
 
 
 def fibonacci_hire_cost(hires_today: int, multiplier: int = 1) -> int:
@@ -72,12 +73,18 @@ def market_actions(
     hires_today: int = 0, prices: dict[str, int] | None = None,
     market_inventory: dict[str, int] | None = None,
     carried_inventories: list[dict[str, int]] | None = None,
+    unlocked_quadrants: tuple[str, ...] | list[str] = ("NW",),
 ) -> list[Action]:
     """Build an ordered market queue under one shared cash budget."""
     del market_inventory  # Reserved for later supply-aware EA features.
     orders: list[Action] = []
     remaining_money = int(money)
     planned_hires = int(hires_today)
+    operating_reserve = max(0, int(policy.operating_cash_reserve))
+
+    def affordable_quantity(cost: int, requested: int) -> int:
+        spendable = max(0, remaining_money - operating_reserve)
+        return min(requested, spendable // max(1, cost))
 
     while should_hire(
         money=remaining_money, hires_today=planned_hires,
@@ -92,6 +99,24 @@ def market_actions(
         shed=shed, prices=current_prices, day=day, policy=policy
     ))
 
+    # The environment unlocks NE, SW, then SE. Buy at most one quadrant per
+    # turn so later decisions can react to the cash and newly available area.
+    unlocked_count = max(1, len(unlocked_quadrants))
+    extra_index = unlocked_count - 1
+    if (
+        unlocked_count < max(1, min(4, policy.land.target_quadrants))
+        and extra_index < len(LAND_PRICES)
+        and day >= policy.land.earliest_purchase_day
+        and day <= policy.land.last_purchase_day
+    ):
+        land_cost = LAND_PRICES[extra_index]
+        required_reserve = max(
+            operating_reserve, policy.land.minimum_cash_after_purchase
+        )
+        if remaining_money - land_cost >= required_reserve:
+            orders.append(["BUY_LAND"])
+            remaining_money -= land_cost
+
     animal = policy.animal.animal
     placed = len(animal_positions(tiles, animal))
     carried = sum(int(inv.get(animal, 0)) for inv in (carried_inventories or []))
@@ -101,7 +126,7 @@ def market_actions(
     )
     if day <= policy.animal.last_purchase_day and animal_deficit > 0:
         cost = ANIMAL_COSTS[animal]
-        quantity = min(animal_deficit, remaining_money // cost)
+        quantity = affordable_quantity(cost, animal_deficit)
         if quantity > 0:
             orders.append(["BUY_ANIMAL", animal, quantity])
             remaining_money -= quantity * cost
@@ -116,7 +141,7 @@ def market_actions(
         )
         price = int(current_prices.get("FERTILIZER", 100))
         if deficit > 0 and price <= policy.fertilizer.maximum_buy_price:
-            quantity = min(deficit, remaining_money // max(1, price))
+            quantity = affordable_quantity(price, deficit)
             if quantity > 0:
                 orders.append(["BUY_PRODUCT", "FERTILIZER", quantity])
                 remaining_money -= quantity * price
@@ -129,7 +154,7 @@ def market_actions(
             - len(crop_positions(tiles, crop_plan.crop))
             - int(seeds.get(crop_plan.crop, 0)),
         )
-        quantity = min(deficit, remaining_money // crop_plan.seed_price)
+        quantity = affordable_quantity(crop_plan.seed_price, deficit)
         if quantity > 0:
             orders.append(["BUY_SEED", crop_plan.crop, quantity])
             remaining_money -= quantity * crop_plan.seed_price

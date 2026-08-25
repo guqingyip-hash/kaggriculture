@@ -45,6 +45,16 @@ class AnimalPlan:
 
 
 @dataclass(frozen=True)
+class LandPlan:
+    """Rules for unlocking the remaining farm quadrants."""
+
+    target_quadrants: int = 1
+    minimum_cash_after_purchase: int = 0
+    earliest_purchase_day: int = 0
+    last_purchase_day: int = 29
+
+
+@dataclass(frozen=True)
 class FarmPolicy:
     crops: tuple[CropPlan, ...]
     max_hands_per_day: int = 0
@@ -53,6 +63,8 @@ class FarmPolicy:
     selling: SellingPlan = SellingPlan()
     fertilizer: FertilizerPlan = FertilizerPlan()
     animal: AnimalPlan = AnimalPlan()
+    land: LandPlan = LandPlan()
+    operating_cash_reserve: int = 0
 
 
 @dataclass(frozen=True)

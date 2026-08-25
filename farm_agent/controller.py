@@ -38,6 +38,7 @@ def act_with_policy(
             prices=state.market_prices,
             market_inventory=state.market_inventory,
             carried_inventories=state.inventories,
+            unlocked_quadrants=state.unlocked_quadrants,
         ),
     }
     validated = validate_submission(

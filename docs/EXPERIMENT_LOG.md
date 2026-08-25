@@ -476,3 +476,27 @@ specific player.
 the `farm_agent` package. Size was 0.009 MiB. Running the extracted archive
 against itself for 720 turns produced 10435-10435, both DONE, with zero error
 logs. The artifact is ready for a first ladder submission after source commit.
+
+## Leaderboard feedback and staged land expansion
+
+The first leaderboard submission scored roughly 600 while the leading entry
+was roughly 3100. Replay inspection showed that the submitted agent remained in
+the free NW quadrant. Source audit confirmed the official unlock order
+NW -> NE -> SW -> SE and costs 1000, 2000, and 4000.
+
+Adding `BUY_LAND` alone was harmful. A 24-plot wheat/carrot four-quadrant smoke
+policy averaged only 6942.63, and an over-capitalized high-value version fell to
+975.50 because land and seeds consumed the next day's labour budget. The policy
+layer now has a separate operating cash reserve and staged land controls.
+
+The current finalist prioritizes 16 melons for the large maturity payout, then
+uses wheat, tomato, and strawberry; hires up to ten hands; preserves 1500 cash;
+and expands through NE to SW. Against `starter`, `k005_balanced`, and
+`k006_economic` on seeds 22500-22502 in both seats, it completed 18/18 games
+with zero errors and 18 wins. Mean score was 28969.72, minimum 27864, P10
+27880.1, and mean score difference +21959.50.
+
+A forced four-quadrant variant is retained separately. In current tests its SE
+purchase reduced score because the 4000 cost was not recovered. The next
+research step is persistent quadrant assignment and utilization measurement,
+not unconditional land purchase.
