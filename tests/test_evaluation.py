@@ -40,6 +40,9 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result["ties"], 1)
         self.assertEqual(result["median_score"], 6.0)
         self.assertEqual(result["mean_game_seconds"], 2.0)
+        self.assertEqual(result["score_p10"], 2.8)
+        self.assertEqual(result["worst_20pct_mean_score"], 2.0)
+        self.assertEqual(result["non_loss_rate"], 0.6667)
 
     def test_report_groups_by_opponent(self):
         report = build_report(self.records, {"name": "test"})
@@ -66,6 +69,22 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(command, ["git", "show", "abc123:main.py"])
         mkdir_mock.assert_called_once_with(parents=True, exist_ok=True)
         write_mock.assert_called_once_with("def agent(obs):\n    pass\n", encoding="utf-8")
+
+    @patch("scripts.evaluate.Path.write_text")
+    @patch("scripts.evaluate.Path.mkdir")
+    @patch("scripts.evaluate.subprocess.run")
+    def test_materializes_a_frozen_policy_variant(self, run_mock, mkdir_mock, write_mock):
+        run_mock.return_value = Mock(
+            returncode=0,
+            stdout="POLICY = WHEAT_4\ndef agent(obs):\n    pass\n",
+            stderr="",
+        )
+        snapshot = materialize_git_agent(
+            "def456", Path("ignored-snapshots"), "MIXED_2X2"
+        )
+        self.assertEqual(snapshot, Path("ignored-snapshots/mixed_2x2_def456.py"))
+        written_source = write_mock.call_args.args[0]
+        self.assertIn("POLICY = MIXED_2X2", written_source)
 
 
 if __name__ == "__main__":

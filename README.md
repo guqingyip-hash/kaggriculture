@@ -11,8 +11,8 @@ First Kaggle simulation project and the practical track for studying:
 
 ## Current status
 
-K-001 and K-002 are complete. The current deterministic baseline manages four
-wheat plots, waters them, harvests at the configured strategy age, returns
+K-001 through K-003 are complete. The current deterministic baseline manages
+two wheat and two carrot plots, waters them, harvests at the configured ages, returns
 inventory to an official shed-access tile, and sells stored wheat. The test
 suite checks the observation/action contract and the local runner evaluates
 multiple seeds in both player seats.
@@ -26,8 +26,8 @@ Accept the competition rules before the entry deadline.
 
 ## Next milestone
 
-K-003 will add a stronger opponent pool, richer replay metrics, representative
-crop strategies, and controlled comparisons before evolutionary optimization.
+K-004 will use evolutionary search over crop allocation and timing parameters,
+while preserving the frozen K-003 opponent pool and held-out evaluation seeds.
 
 ## Commands
 

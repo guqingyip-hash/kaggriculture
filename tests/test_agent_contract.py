@@ -43,10 +43,10 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["hands"], [["PASS"], ["PASS"]])
         self.assertEqual(action["market"], [])
 
-    def test_buys_only_the_seed_deficit(self):
+    def test_default_mixed_policy_buys_only_missing_carrots(self):
         tiles = [[plant(watered=True), None], [None, None]]
         action = agent(observation(tiles=tiles, farmer=(0, 0), seeds=1))
-        self.assertEqual(action["market"], [["BUY_SEED", "WHEAT", 2]])
+        self.assertEqual(action["market"], [["BUY_SEED", "CARROT", 2]])
 
     def test_waters_current_wheat_before_harvesting(self):
         action = agent(observation(tiles=[[plant(0, False, 4)]], farmer=(0, 0), day=4))
@@ -78,7 +78,7 @@ class AgentContractTests(unittest.TestCase):
         self.assertEqual(action["market"], [["SELL", "WHEAT", 7]])
 
     def test_does_not_buy_seeds_too_late_to_harvest(self):
-        action = agent(observation(tiles=[[None]], farmer=(0, 0), day=26))
+        action = agent(observation(tiles=[[None]], farmer=(0, 0), day=27))
         self.assertEqual(action["market"], [])
 
     def test_carrot_policy_uses_official_crop_name_and_seed_price(self):

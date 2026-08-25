@@ -106,3 +106,25 @@ An initial wrapper experiment produced a false score of exactly 3000 because
 `scripts/evaluate.py` did not put the project root on Python's module path.
 Those runs were invalidated. The evaluator now fails immediately on captured
 agent stderr instead of silently including broken games in statistics.
+
+## 2026-08-25 - K-003 final opponent-pool promotion test
+
+Both policies used seeds 42 through 51, both seats, and the same four-opponent
+pool: frozen K-002 wheat, frozen K-003 mixed, frozen K-003 carrot, and the
+official starter. Each policy played 80 games.
+
+| Metric | `wheat4` | `mixed2x2` |
+|---|---:|---:|
+| Win rate | 53.75% | 70.00% |
+| Non-loss rate | 78.75% | 87.50% |
+| Mean score | 5920.68 | 6018.40 |
+| Mean score difference | +685.08 | +826.90 |
+| Score-difference P10 | -266.0 | -75.2 |
+| Worst-20% mean difference | -238.06 | -124.06 |
+| Absolute-score P10 | 5646.3 | 5482.9 |
+| Agent-error turns | 0 | 0 |
+
+Decision: promote `mixed2x2` to the default `POLICY`. It is better on the
+competition-oriented win, non-loss, mean-difference, and relative lower-tail
+metrics. Its lower absolute-score P10 shows higher revenue variability, so the
+promotion is not interpreted as dominance on every risk metric.

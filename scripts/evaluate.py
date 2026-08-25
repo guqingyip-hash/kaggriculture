@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import time
+import math
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +21,12 @@ RUNS_DIR = PROJECT_ROOT / "runs"
 BUILT_IN_OPPONENTS = ("pass", "random", "starter")
 CHAMPION_NAME = "k002_champion"
 CHAMPION_REVISION = "2bce896"
-OPPONENT_CHOICES = (*BUILT_IN_OPPONENTS, CHAMPION_NAME)
+K003_REVISION = "74f200d"
+FROZEN_POLICY_OPPONENTS = {
+    "k003_mixed": (K003_REVISION, "MIXED_2X2"),
+    "k003_carrot": (K003_REVISION, "CARROT_4"),
+}
+OPPONENT_CHOICES = (*BUILT_IN_OPPONENTS, CHAMPION_NAME, *FROZEN_POLICY_OPPONENTS)
 
 
 def report_path(path: Path) -> str:
@@ -32,7 +38,11 @@ def report_path(path: Path) -> str:
         return path.name
 
 
-def materialize_git_agent(revision: str, output_dir: Path) -> Path:
+def materialize_git_agent(
+    revision: str,
+    output_dir: Path,
+    policy_name: str | None = None,
+) -> Path:
     """Extract an immutable agent snapshot from Git into an ignored run folder."""
 
     result = subprocess.run(
@@ -45,9 +55,17 @@ def materialize_git_agent(revision: str, output_dir: Path) -> Path:
     if result.returncode != 0:
         message = result.stderr.strip() or "unknown git error"
         raise RuntimeError(f"Could not load champion revision {revision}: {message}")
+    source = result.stdout
+    suffix = "champion"
+    if policy_name is not None:
+        marker = "POLICY = WHEAT_4"
+        if marker not in source:
+            raise RuntimeError(f"Revision {revision} does not expose the expected policy marker")
+        source = source.replace(marker, f"POLICY = {policy_name}", 1)
+        suffix = policy_name.lower()
     output_dir.mkdir(parents=True, exist_ok=True)
-    snapshot = output_dir / f"champion_{revision}.py"
-    snapshot.write_text(result.stdout, encoding="utf-8")
+    snapshot = output_dir / f"{suffix}_{revision}.py"
+    snapshot.write_text(source, encoding="utf-8")
     return snapshot
 
 
@@ -56,6 +74,10 @@ def resolve_opponents(names: list[str], snapshot_dir: Path) -> list[tuple[str, s
     for name in names:
         if name == CHAMPION_NAME:
             path = materialize_git_agent(CHAMPION_REVISION, snapshot_dir)
+            resolved.append((name, str(path.resolve())))
+        elif name in FROZEN_POLICY_OPPONENTS:
+            revision, policy_name = FROZEN_POLICY_OPPONENTS[name]
+            path = materialize_git_agent(revision, snapshot_dir, policy_name)
             resolved.append((name, str(path.resolve())))
         else:
             resolved.append((name, name))
@@ -123,6 +145,20 @@ def summarize(records: list[dict[str, object]]) -> dict[str, object]:
     wins = sum(record["outcome"] == "win" for record in records)
     losses = sum(record["outcome"] == "loss" for record in records)
     ties = len(records) - wins - losses
+
+    def percentile(values: list[float], quantile: float) -> float:
+        if not values:
+            return 0.0
+        ordered = sorted(values)
+        index = (len(ordered) - 1) * quantile
+        lower = math.floor(index)
+        upper = math.ceil(index)
+        if lower == upper:
+            return ordered[lower]
+        weight = index - lower
+        return ordered[lower] * (1 - weight) + ordered[upper] * weight
+
+    tail_size = max(1, math.ceil(len(scores) * 0.2)) if scores else 0
     return {
         "games": len(records),
         "completed": sum(record["status"] == "DONE" for record in records),
@@ -131,11 +167,18 @@ def summarize(records: list[dict[str, object]]) -> dict[str, object]:
         "losses": losses,
         "ties": ties,
         "win_rate": round(wins / len(records), 4) if records else 0.0,
+        "non_loss_rate": round((wins + ties) / len(records), 4) if records else 0.0,
         "mean_score": round(mean(scores), 2) if scores else 0.0,
         "median_score": round(median(scores), 2) if scores else 0.0,
         "min_score": min(scores) if scores else 0.0,
         "max_score": max(scores) if scores else 0.0,
+        "score_p10": round(percentile(scores, 0.1), 2),
+        "worst_20pct_mean_score": round(mean(sorted(scores)[:tail_size]), 2) if scores else 0.0,
         "mean_score_difference": round(mean(differences), 2) if differences else 0.0,
+        "score_difference_p10": round(percentile(differences, 0.1), 2),
+        "worst_20pct_mean_difference": (
+            round(mean(sorted(differences)[:tail_size]), 2) if differences else 0.0
+        ),
         "mean_game_seconds": round(mean(elapsed), 4) if elapsed else 0.0,
     }
 

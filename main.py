@@ -28,7 +28,7 @@ MIXED_2X2 = FarmPolicy((
     CropPlan("WHEAT", 2, 10, 4, 25),
     CropPlan("CARROT", 2, 20, 3, 26),
 ))
-POLICY = WHEAT_4
+POLICY = MIXED_2X2
 
 
 def manhattan_distance(a: Position, b: Position) -> int:
