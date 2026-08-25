@@ -19,7 +19,14 @@ from farm_agent.economics import (
     market_actions,
     should_hire,
 )
-from farm_agent.memory import EpisodeMemory, memory_for_player
+from farm_agent.memory import (
+    EpisodeMemory,
+    OpponentChange,
+    OpponentSnapshot,
+    memory_for_player,
+    observe_opponent,
+    opponent_change,
+)
 from farm_agent.models import (
     Action,
     BALANCED8_THREE_HANDS,
@@ -60,7 +67,7 @@ def agent(obs):
 
 __all__ = [
     "Action", "AgentState", "AnimalPlan", "BALANCED8_THREE_HANDS", "CARROT_4",
-    "EpisodeMemory",
+    "EpisodeMemory", "OpponentChange", "OpponentSnapshot",
     "CropPlan", "FarmPolicy",
     "ECONOMIC_GOOSE", "FertilizerPlan", "MIXED_2X2", "POLICY", "Position", "ROBUST_W4_C2", "SellingPlan", "Tile",
     "UnitPlan", "WHEAT_4", "agent", "agent_with_policy",
@@ -68,6 +75,7 @@ __all__ = [
     "farmer_action", "fibonacci_hire_cost", "harvestable_positions",
     "is_crop", "manhattan_distance", "market_actions", "move_toward",
     "memory_for_player", "nearest", "next_crop_to_plant", "next_route_action",
+    "observe_opponent", "opponent_change",
     "plan_by_crop", "plan_unit_action",
     "positions_matching", "shed_access_positions", "should_hire",
     "unwatered_positions", "validate_market_actions", "validate_submission",

@@ -431,3 +431,21 @@ and both seats (18 games per policy):
 Decision: freeze as `ga_extended_smoke_7001.py` and advance it to later,
 larger validation. Do not promote: the search budget and opponent diversity are
 still too small, and adaptive strategy switching has not yet been tested.
+
+## Strong-pool and submission smoke validation
+
+Four stronger opponents were materialized directly from Git revision `5034026`:
+K-004 robust, K-005 fast, K-005 balanced, and K-006 economic goose. On seed
+16000 in both seats, the extended candidate completed 8/8 games with zero error
+turns, won all eight, scored mean 10240.75, minimum 9556, and mean difference
++4100.75. This one-seed run validates the pool and is not a final estimate.
+
+The public opponent observer now records money, hired hands, unlocked land,
+crop counts, structure counts, animal counts, and per-turn deltas. It does not
+claim access to private inventories or attribute shared market changes to a
+specific player.
+
+`submission_extended_7001.tar.gz` was built with `main.py` at archive root plus
+the `farm_agent` package. Size was 0.009 MiB. Running the extracted archive
+against itself for 720 turns produced 10435-10435, both DONE, with zero error
+logs. The artifact is ready for a first ladder submission after source commit.

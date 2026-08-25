@@ -27,7 +27,23 @@ FROZEN_POLICY_OPPONENTS = {
     "k003_mixed": (K003_REVISION, "MIXED_2X2"),
     "k003_carrot": (K003_REVISION, "CARROT_4"),
 }
-OPPONENT_CHOICES = (*BUILT_IN_OPPONENTS, CHAMPION_NAME, *FROZEN_POLICY_OPPONENTS)
+STRONG_POOL_REVISION = "5034026"
+FROZEN_ENTRYPOINT_OPPONENTS = {
+    "k004_robust": (STRONG_POOL_REVISION,
+                    "experiment_agents/ga_robust_3102.py"),
+    "k005_fast": (STRONG_POOL_REVISION,
+                  "experiment_agents/fast8_two_hands.py"),
+    "k005_balanced": (STRONG_POOL_REVISION,
+                      "experiment_agents/balanced8_three_hands.py"),
+    "k006_economic": (STRONG_POOL_REVISION,
+                      "experiment_agents/economic_goose.py"),
+}
+OPPONENT_CHOICES = (
+    *BUILT_IN_OPPONENTS,
+    CHAMPION_NAME,
+    *FROZEN_POLICY_OPPONENTS,
+    *FROZEN_ENTRYPOINT_OPPONENTS,
+)
 
 
 def report_path(path: Path) -> str:
@@ -123,6 +139,41 @@ def materialize_git_agent(
     return snapshot
 
 
+def materialize_git_entrypoint(
+    revision: str, relative_entrypoint: str, output_dir: Path
+) -> Path:
+    """Materialize an immutable historical wrapper plus its local imports."""
+    snapshot_root = output_dir / f"entry_{Path(relative_entrypoint).stem}_{revision}"
+    snapshot_root.mkdir(parents=True, exist_ok=True)
+
+    def extract(relative_path: str, destination: Path) -> None:
+        result = subprocess.run(
+            ["git", "show", f"{revision}:{relative_path}"],
+            cwd=PROJECT_ROOT, capture_output=True, text=True, check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Could not extract {relative_path} at revision {revision}"
+            )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(result.stdout, encoding="utf-8")
+
+    entrypoint = snapshot_root / "agent.py"
+    extract(relative_entrypoint, entrypoint)
+    extract("main.py", snapshot_root / "main.py")
+
+    tree = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", revision, "farm_agent"],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, check=False,
+    )
+    if tree.returncode != 0:
+        raise RuntimeError(f"Could not list farm_agent at revision {revision}")
+    for relative_path in tree.stdout.splitlines():
+        if relative_path.startswith("farm_agent/") and relative_path.endswith(".py"):
+            extract(relative_path, snapshot_root / relative_path)
+    return entrypoint
+
+
 def resolve_opponents(names: list[str], snapshot_dir: Path) -> list[tuple[str, str]]:
     resolved: list[tuple[str, str]] = []
     for name in names:
@@ -132,6 +183,12 @@ def resolve_opponents(names: list[str], snapshot_dir: Path) -> list[tuple[str, s
         elif name in FROZEN_POLICY_OPPONENTS:
             revision, policy_name = FROZEN_POLICY_OPPONENTS[name]
             path = materialize_git_agent(revision, snapshot_dir, policy_name)
+            resolved.append((name, str(path.resolve())))
+        elif name in FROZEN_ENTRYPOINT_OPPONENTS:
+            revision, relative_entrypoint = FROZEN_ENTRYPOINT_OPPONENTS[name]
+            path = materialize_git_entrypoint(
+                revision, relative_entrypoint, snapshot_dir
+            )
             resolved.append((name, str(path.resolve())))
         else:
             resolved.append((name, name))

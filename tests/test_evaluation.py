@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.evaluate import (
+    OPPONENT_CHOICES,
     PROJECT_ROOT,
     build_report,
     materialize_git_agent,
@@ -55,6 +56,11 @@ class EvaluationTests(unittest.TestCase):
     def test_builtin_opponent_does_not_need_a_snapshot(self):
         self.assertEqual(resolve_opponents(["starter"], PROJECT_ROOT / "unused"),
                          [("starter", "starter")])
+
+    def test_strong_frozen_pool_is_exposed_by_cli(self):
+        self.assertTrue({
+            "k004_robust", "k005_fast", "k005_balanced", "k006_economic"
+        }.issubset(OPPONENT_CHOICES))
 
     @patch("scripts.evaluate.Path.write_text")
     @patch("scripts.evaluate.Path.mkdir")

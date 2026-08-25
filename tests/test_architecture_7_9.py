@@ -7,7 +7,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from main import (EpisodeMemory, next_route_action, validate_market_actions,
+from main import (EpisodeMemory, next_route_action, observe_opponent,
+                  opponent_change, validate_market_actions,
                   validate_submission, validate_unit_action)
 
 
@@ -75,6 +76,48 @@ class MemoryTests(unittest.TestCase):
         memory.observe(self.observation(0, 30, 2900))
         self.assertEqual(memory.observations, 1)
         self.assertEqual(memory.action_counts, {})
+
+    def test_public_opponent_observer_counts_strategy_signals(self):
+        obs = {
+            "player": 0,
+            "farms": [
+                {"money": 3000, "tiles": [], "hands": []},
+                {
+                    "money": 2500,
+                    "hands": [[1, 1], [2, 2]],
+                    "unlocked_quadrants": ["NW", "NE"],
+                    "tiles": [[
+                        {"kind": "PLANT", "crop": "WHEAT"},
+                        {"kind": "COOP", "animal": "GOOSE"},
+                    ]],
+                },
+            ],
+        }
+        snapshot = observe_opponent(obs)
+        self.assertEqual(snapshot.money, 2500)
+        self.assertEqual(snapshot.hands, 2)
+        self.assertEqual(snapshot.unlocked_land, 2)
+        self.assertEqual(snapshot.crops, {"WHEAT": 1})
+        self.assertEqual(snapshot.structures, {"COOP": 1})
+        self.assertEqual(snapshot.animals, {"GOOSE": 1})
+
+    def test_opponent_change_detects_new_crop_animal_and_land(self):
+        previous = observe_opponent({
+            "player": 0,
+            "farms": [{}, {"money": 3000, "hands": [],
+                            "unlocked_quadrants": ["NW"], "tiles": [[None]]}],
+        })
+        current = observe_opponent({
+            "player": 0,
+            "farms": [{}, {"money": 2600, "hands": [[0, 0]],
+                            "unlocked_quadrants": ["NW", "NE"],
+                            "tiles": [[{"kind": "COOP", "animal": "GOOSE"}]]}],
+        })
+        change = opponent_change(previous, current)
+        self.assertEqual(change.money_delta, -400)
+        self.assertEqual(change.hands_delta, 1)
+        self.assertEqual(change.unlocked_land_delta, 1)
+        self.assertEqual(change.animal_deltas, {"GOOSE": 1})
 
 
 if __name__ == "__main__":

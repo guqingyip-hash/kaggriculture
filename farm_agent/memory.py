@@ -4,6 +4,80 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+@dataclass(frozen=True)
+class OpponentSnapshot:
+    money: float
+    hands: int
+    unlocked_land: int
+    crops: dict[str, int]
+    structures: dict[str, int]
+    animals: dict[str, int]
+
+
+@dataclass(frozen=True)
+class OpponentChange:
+    money_delta: float = 0.0
+    hands_delta: int = 0
+    unlocked_land_delta: int = 0
+    crop_deltas: dict[str, int] = field(default_factory=dict)
+    structure_deltas: dict[str, int] = field(default_factory=dict)
+    animal_deltas: dict[str, int] = field(default_factory=dict)
+
+
+def observe_opponent(obs: dict[str, Any]) -> OpponentSnapshot:
+    """Summarize only the opponent state exposed by the official contract."""
+    player = int(obs.get("player", 0))
+    farms = obs.get("farms", [])
+    opponent_index = 1 - player
+    farm = farms[opponent_index] if len(farms) > opponent_index else {}
+    crops: dict[str, int] = {}
+    structures: dict[str, int] = {}
+    animals: dict[str, int] = {}
+    for row in farm.get("tiles", []):
+        for tile in row:
+            if not isinstance(tile, dict):
+                continue
+            kind = tile.get("kind")
+            if kind == "PLANT":
+                crop = str(tile.get("crop", "UNKNOWN"))
+                crops[crop] = crops.get(crop, 0) + 1
+            elif kind in {"COOP", "PASTURE"}:
+                structures[kind] = structures.get(kind, 0) + 1
+                animal = tile.get("animal")
+                if animal:
+                    animal = str(animal)
+                    animals[animal] = animals.get(animal, 0) + 1
+    return OpponentSnapshot(
+        money=float(farm.get("money", 0.0)),
+        hands=len(farm.get("hands", [])),
+        unlocked_land=len(farm.get("unlocked_quadrants", [])),
+        crops=crops,
+        structures=structures,
+        animals=animals,
+    )
+
+
+def opponent_change(
+    previous: OpponentSnapshot | None, current: OpponentSnapshot
+) -> OpponentChange:
+    if previous is None:
+        return OpponentChange()
+
+    def deltas(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
+        return {key: after.get(key, 0) - before.get(key, 0)
+                for key in before.keys() | after.keys()
+                if after.get(key, 0) != before.get(key, 0)}
+
+    return OpponentChange(
+        money_delta=current.money - previous.money,
+        hands_delta=current.hands - previous.hands,
+        unlocked_land_delta=current.unlocked_land - previous.unlocked_land,
+        crop_deltas=deltas(previous.crops, current.crops),
+        structure_deltas=deltas(previous.structures, current.structures),
+        animal_deltas=deltas(previous.animals, current.animals),
+    )
+
+
 @dataclass
 class EpisodeMemory:
     last_step: int = -1
@@ -12,6 +86,8 @@ class EpisodeMemory:
     price_changes: dict[str, int] = field(default_factory=dict)
     opponent_money: list[float] = field(default_factory=list)
     action_counts: dict[str, int] = field(default_factory=dict)
+    opponent_snapshot: OpponentSnapshot | None = None
+    opponent_change: OpponentChange = field(default_factory=OpponentChange)
 
     def reset(self) -> None:
         self.last_step = -1
@@ -20,6 +96,8 @@ class EpisodeMemory:
         self.price_changes.clear()
         self.opponent_money.clear()
         self.action_counts.clear()
+        self.opponent_snapshot = None
+        self.opponent_change = OpponentChange()
 
     def observe(self, obs: dict[str, Any]) -> None:
         step = int(obs.get("step", int(obs.get("day", 0)) * 24
@@ -33,11 +111,12 @@ class EpisodeMemory:
             for item, price in prices.items()
         }
         self.previous_prices = prices
-        player = int(obs.get("player", 0))
-        rivals = [float(farm.get("money", 0))
-                  for i, farm in enumerate(obs.get("farms", []))
-                  if i != player and isinstance(farm, dict)]
-        self.opponent_money.append(rivals[0] if rivals else 0.0)
+        current_opponent = observe_opponent(obs)
+        self.opponent_change = opponent_change(
+            self.opponent_snapshot, current_opponent
+        )
+        self.opponent_snapshot = current_opponent
+        self.opponent_money.append(current_opponent.money)
         self.last_step = step
         self.observations += 1
 

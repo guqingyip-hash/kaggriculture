@@ -73,6 +73,17 @@ goose-chain variables, with mixed integer/float/boolean/categorical crossover,
 mutation, and repair. The next stage is adaptive strategy switching; the
 extended smoke finalist remains an experiment wrapper rather than the default.
 
+## First leaderboard candidate preparation
+
+- Public opponent observer: complete for money, hands, land, crops, structures,
+  and animals; private opponent shed, seeds, and inventories remain unavailable.
+- Strong frozen pool: K-004 robust, K-005 fast, K-005 balanced, and K-006
+  economic goose, all extracted from Git revision `5034026`.
+- Reproducible multi-file submission builder: complete.
+- Archive self-play validation: complete with zero error logs.
+- Next gate: commit the current candidate so the leaderboard artifact has an
+  immutable source revision, then submit the generated tar.gz.
+
 ## K-002 verified environment facts
 
 These values were checked against the locally installed Kaggriculture 0.1.0

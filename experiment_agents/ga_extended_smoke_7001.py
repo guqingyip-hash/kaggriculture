@@ -1,7 +1,8 @@
 """Frozen extended-genome smoke finalist; not a promoted policy."""
 
-from main import (AnimalPlan, CropPlan, FarmPolicy, FertilizerPlan,
-                  SellingPlan, agent_with_policy)
+from farm_agent.controller import agent_with_policy
+from farm_agent.models import (AnimalPlan, CropPlan, FarmPolicy,
+                               FertilizerPlan, SellingPlan)
 
 GA_EXTENDED_SMOKE_7001_POLICY = FarmPolicy(
     crops=(
