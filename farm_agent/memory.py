@@ -101,6 +101,10 @@ class EpisodeMemory:
     strategic_plan_day: int = -1
     strategic_plan_name: str = "baseline_v5"
     strategic_plan_scores: dict[str, float] = field(default_factory=dict)
+    # Experimental long-horizon route state.  Kept opaque here to avoid making
+    # episode memory depend on a particular strategy implementation.
+    strategic_commitment: Any | None = None
+    daily_task_budget: dict[str, int] = field(default_factory=dict)
     task_queue: PersistentTaskQueue = field(default_factory=PersistentTaskQueue)
 
     def reset(self) -> None:
@@ -123,6 +127,8 @@ class EpisodeMemory:
         self.strategic_plan_day = -1
         self.strategic_plan_name = "baseline_v5"
         self.strategic_plan_scores.clear()
+        self.strategic_commitment = None
+        self.daily_task_budget.clear()
         self.task_queue.clear()
 
     def confirm_strategy(

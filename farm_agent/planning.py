@@ -19,7 +19,15 @@ from .board import (
     unwatered_positions,
     weed_positions,
 )
-from .models import Action, FarmPolicy, Position, Tile, UnitPlan
+from .models import (
+    Action,
+    ExecutionOptions,
+    FarmPolicy,
+    Position,
+    Tile,
+    UnitPlan,
+    animal_plans,
+)
 from .routing import next_route_action
 from .quadrants import assign_worker_quadrants, prefer_quadrant
 from .economics import fibonacci_hire_cost, market_actions, should_hire
@@ -118,18 +126,36 @@ def plan_unit_action(
     current_tile = tiles[position[1]][position[0]]
     crop_plans = plan_by_crop(policy)
 
-    animal_plan = policy.animal
-    carried_animal = int(inventory.get(animal_plan.animal, 0)) > 0
-    empty_structures = _available(
-        structure_positions(tiles, animal_plan.structure, occupied=False), reserved
+    herd_plans = animal_plans(policy)
+    plans_by_animal = {plan.animal: plan for plan in herd_plans}
+    carried_species = next(
+        (
+            animal for animal in plans_by_animal
+            if int(inventory.get(animal, 0)) > 0
+        ),
+        None,
     )
-    if carried_animal and empty_structures:
+    carried_plan = plans_by_animal.get(carried_species) if carried_species else None
+    empty_structures = _available(
+        structure_positions(
+            tiles, carried_plan.structure if carried_plan else "", occupied=False
+        ),
+        reserved,
+    )
+    if carried_plan is not None and empty_structures:
         target = choose(empty_structures)
-        action = (["PLACE", animal_plan.animal]
+        action = (["PLACE", carried_plan.animal]
                   if position == target else _route(tiles, position, target))
         return UnitPlan(action, target)
 
-    animals = _available(animal_positions(tiles, animal_plan.animal), reserved)
+    animals = _available(
+        [
+            p
+            for plan in herd_plans if plan.target_count > 0
+            for p in animal_positions(tiles, plan.animal)
+        ],
+        reserved,
+    )
     carrying_wheat = int(inventory.get("WHEAT", 0)) > 0
     hungry = [p for p in animals if not tiles[p[1]][p[0]].get("fed_today", False)]
     if carrying_wheat and hungry:
@@ -158,22 +184,57 @@ def plan_unit_action(
         action = ["DROP"] if position == target else _route(tiles, position, target)
         return UnitPlan(action, target)
 
+    # A unit standing on a configured animal services it before leaving for
+    # the shed; otherwise the pickup cascade below starves CARE/HARVEST.
+    if (
+        position not in reserved
+        and isinstance(current_tile, dict)
+        and "animal" in current_tile
+    ):
+        on_tile_plan = plans_by_animal.get(str(current_tile.get("animal")))
+        if on_tile_plan is not None:
+            if int(current_tile.get("yield_units", 0)) > 0:
+                return UnitPlan(["HARVEST"], position)
+            if on_tile_plan.collect_fertilizer and current_tile.get("fertilizer_available", False):
+                return UnitPlan(["COLLECT_FERTILIZER"], position)
+            if (on_tile_plan.care and current_tile.get("fed_today", False)
+                    and not current_tile.get("cared_today", False)):
+                return UnitPlan(["CARE"], position)
+
     # Productive shed pickups take priority over ordinary crop work. The
     # inventory itself records the intent on subsequent turns.
     shed_tiles = shed_access_positions(len(tiles))
     at_shed = position in shed_tiles
-    if animal_plan.target_count > 0 and empty_structures and int(stored.get(animal_plan.animal, 0)) > 0:
-        target = choose(shed_tiles)
-        return UnitPlan(["PICKUP", animal_plan.animal] if at_shed else _route(tiles, position, target), target)
+    for plan in herd_plans:
+        if plan.target_count <= 0:
+            continue
+        empty_for_plan = _available(
+            structure_positions(tiles, plan.structure, occupied=False), reserved
+        )
+        placed = len(animal_positions(tiles, plan.animal))
+        if (
+            placed < plan.target_count
+            and empty_for_plan
+            and int(stored.get(plan.animal, 0)) > 0
+        ):
+            target = choose(shed_tiles)
+            return UnitPlan(["PICKUP", plan.animal] if at_shed else _route(tiles, position, target), target)
     if hungry and int(stored.get("WHEAT", 0)) > 0:
         target = choose(shed_tiles)
-        return UnitPlan(["PICKUP", "WHEAT"] if at_shed else _route(tiles, position, target), target)
+        if at_shed:
+            quantity = min(len(hungry), int(stored.get("WHEAT", 0)))
+            return UnitPlan(["PICKUP", "WHEAT", quantity], target)
+        return UnitPlan(_route(tiles, position, target), target)
     if policy.fertilizer.enabled and fertilizer_targets and int(stored.get("FERTILIZER", 0)) > 0:
         target = choose(shed_tiles)
         return UnitPlan(["PICKUP", "FERTILIZER"] if at_shed else _route(tiles, position, target), target)
 
     if position not in reserved and isinstance(current_tile, dict):
         if "animal" in current_tile:
+            animal_plan = plans_by_animal.get(
+                str(current_tile.get("animal")),
+                herd_plans[0] if herd_plans else policy.animal,
+            )
             if int(current_tile.get("yield_units", 0)) > 0:
                 return UnitPlan(["HARVEST"], position)
             if animal_plan.collect_fertilizer and current_tile.get("fertilizer_available", False):
@@ -198,16 +259,24 @@ def plan_unit_action(
         return UnitPlan(_route(tiles, position, target), target)
 
     # Buildings are created only when the configured animal chain needs them.
-    existing_structures = len(structure_positions(tiles, animal_plan.structure))
-    if (
-        animal_plan.target_count > existing_structures + builds.get(animal_plan.structure, 0)
-        and day <= animal_plan.last_purchase_day
-    ):
-        if current_tile is None and position not in reserved:
-            return UnitPlan([f"BUILD_{animal_plan.structure}"], position)
-        target = choose(_available(empty_positions(tiles), reserved))
-        if target is not None:
-            return UnitPlan(_route(tiles, position, target), target)
+    # Species sharing a structure type (COW/SHEEP → PASTURE) pool their needs.
+    structure_needs: dict[str, list] = {}
+    for plan in herd_plans:
+        if plan.target_count > 0:
+            structure_needs.setdefault(plan.structure, []).append(plan)
+    for structure, plans in structure_needs.items():
+        required = sum(plan.target_count for plan in plans)
+        build_deadline = max(plan.last_purchase_day for plan in plans)
+        existing_structures = len(structure_positions(tiles, structure))
+        if (
+            required > existing_structures + builds.get(structure, 0)
+            and day <= build_deadline
+        ):
+            if current_tile is None and position not in reserved:
+                return UnitPlan([f"BUILD_{structure}"], position)
+            target = choose(_available(empty_positions(tiles), reserved))
+            if target is not None:
+                return UnitPlan(_route(tiles, position, target), target)
 
     target = choose(_available(unwatered_positions(tiles, policy), reserved))
     if target is not None:
@@ -245,7 +314,9 @@ def assign_unit_actions(
     prices: dict[str, int] | None = None,
     hour: int = 0,
     task_queue: PersistentTaskQueue | None = None,
+    execution: ExecutionOptions | None = None,
 ) -> list[Action]:
+    execution = execution or policy.execution
     ledger = SchedulingLedger.from_state(seeds, shed)
     actions: list[Action] = []
     global_assignments = {}
@@ -258,11 +329,39 @@ def assign_unit_actions(
             policy=policy,
             prices=prices or {},
         )
+        eligible_units = None
+        if execution.transport_priority:
+            # A carrying unit has an unfinished transport obligation. It must
+            # not be assigned a new field task before reaching the Shed.
+            eligible_units = {
+                index
+                for index, inventory in enumerate(inventories)
+                if not any(max(0, int(amount)) for amount in inventory.values())
+            }
+        elif (
+            execution.transport_priority_from_day is not None
+            and day >= execution.transport_priority_from_day
+        ):
+            eligible_units = {
+                index
+                for index, inventory in enumerate(inventories)
+                if not any(max(0, int(amount)) for amount in inventory.values())
+            }
         global_assignments = task_queue.assign(
             positions=positions,
             current_step=day * 24 + hour,
             persistent_bonus=policy.persistent_task_bonus,
+            eligible_units=eligible_units,
+            require_feasible=execution.feasible_deadlines,
+            inventories=inventories,
+            value_gated_chains=execution.value_gated_chains,
         )
+        if execution.reserve_targets:
+            # Fallback planning must see targets already claimed globally;
+            # otherwise it can independently choose the same tile.
+            ledger.reserved_targets.update(
+                task.target for task in global_assignments.values()
+            )
     quadrant_assignments = (
         assign_worker_quadrants(tiles, len(positions))
         if policy.quadrant_scheduling else [None] * len(positions)
@@ -270,13 +369,24 @@ def assign_unit_actions(
 
     for index, position in enumerate(positions):
         task = global_assignments.get(index)
+        unit_plan: UnitPlan | None = None
         if task is not None:
-            unit_plan = UnitPlan(
-                task_queue.action_for(task, position=position, tiles=tiles),
-                task.target,
-                task.crop if task.kind == "PLANT" else None,
-            )
-        else:
+            # The engine atomically rejects ALL PLANT requests for a crop when
+            # they exceed seed stock, so never emit a global PLANT the ledger
+            # cannot pay for; let the unit re-plan through the fallback.
+            if (
+                task.kind == "PLANT"
+                and task.crop is not None
+                and int(ledger.seeds.get(task.crop, 0)) <= 0
+            ):
+                task = None
+            else:
+                unit_plan = UnitPlan(
+                    task_queue.action_for(task, position=position, tiles=tiles),
+                    task.target,
+                    task.crop if task.kind == "PLANT" else None,
+                )
+        if unit_plan is None:
             unit_plan = plan_unit_action(
                 tiles=tiles,
                 position=position,

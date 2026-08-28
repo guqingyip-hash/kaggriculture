@@ -66,6 +66,16 @@ class EvaluationTests(unittest.TestCase):
     def test_modern_pool_is_exposed_by_cli(self):
         self.assertTrue(set(MODERN_OPPONENTS).issubset(OPPONENT_CHOICES))
 
+    def test_notebook_opponents_are_in_the_modern_pool(self):
+        self.assertTrue({
+            "frozen_notebook_public_state",
+            "frozen_notebook_shop_guard",
+            "frozen_notebook_v16_premium_market",
+            "frozen_notebook_v17_market_storage",
+            "frozen_notebook_v20_adaptive_multiroute",
+            "frozen_notebook_v21_route_portfolio",
+        }.issubset(MODERN_OPPONENTS))
+
     @patch("scripts.evaluate.Path.write_text")
     @patch("scripts.evaluate.Path.mkdir")
     @patch("scripts.evaluate.subprocess.run")

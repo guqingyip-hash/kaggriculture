@@ -5,7 +5,7 @@
 The production code follows inward dependencies toward stable data and pure
 queries:
 
-`models -> board -> {economics, planning, routing, tasks} -> controller`
+`models -> {board, routing, action_chains} -> {economics, planning, tasks} -> controller`
 
 `economy_model -> strategy -> optimization -> main`
 
@@ -25,6 +25,8 @@ Owns stable value objects and named policies:
 
 - CropPlan: one crop's plot count, price, harvest age, and planting cutoff;
 - FarmPolicy: crop, worker, selling, fertilizer, and animal controls;
+- ExecutionOptions: named immutable executor profiles kept separate from
+  strategic policy intent;
 - UnitPlan: an action and the target/crop reservations it creates;
 - named immutable baseline policies.
 
@@ -56,6 +58,12 @@ Owns persistent task identity, deadlines, value estimates, path costs, and
 cross-hour unit assignments. It is an opt-in execution operator because global
 greedy assignment is not universally profitable.
 
+### farm_agent.action_chains
+
+Defines semantic task-kind priorities for controlled execution experiments.
+It is independent of the concrete `Task` class, so tasks may use chain
+multipliers without creating a reverse import cycle.
+
 ### farm_agent.economics
 
 Owns the shared cash budget and ordered market queue: hiring, selling, animal
@@ -70,9 +78,9 @@ public prices and public opponent crop counts, but never private opponent state.
 ### farm_agent.strategy and farm_agent.optimization
 
 `strategy` generates and scores daily candidate plans without mutating the
-environment. `optimization` retains one selected plan for the day and invokes
-the normal controller. Future learned rankers may replace or blend the scoring
-function, but must not bypass action validation.
+environment. `optimization` owns `OptimizationConfig`, retains one selected
+plan for the day, and invokes the normal controller. Future learned rankers may
+replace or blend the scoring function, but must not bypass action validation.
 
 ### farm_agent.telemetry, farm_agent.effect_audit, farm_agent.dataset
 
@@ -137,3 +145,21 @@ project root so main.py can import farm_agent. Before a competition upload,
 run `scripts/build_submission.py`. It creates a deterministic archive, embeds a
 hash manifest, verifies every member, and executes the extracted archive in an
 isolated directory. Do not manually assemble an upload.
+
+Matched experiment runners share `scripts/matched_ablation.py`; named wrappers
+only declare the variants they compare. This avoids mutable global runner state
+and keeps historical experiment commands reproducible.
+
+### Execution diagnostics and macro routes
+
+`farm_agent.pass_audit` is deliberately policy-agnostic and serves only as an
+early warning.  `farm_agent.execution_diagnostics` is the second layer: it
+reconstructs generated tasks for the exact selected policy and distinguishes
+policy exclusion, input-resource blocking, global ownership, deadlines, and a
+potential allocator gap.  It must remain analysis-only.
+
+`farm_agent.capital_ledger` records observed daily cash and both start-of-day
+and intraday peak capacity; day workers reset overnight, so peak capacity is
+the correct measure of daily labour.  `farm_agent.stage_contract` defines
+explicit cash/calendar/land-gated macro routes.  These modules are candidate
+and measurement boundaries, never implicit additions to `main.py`.

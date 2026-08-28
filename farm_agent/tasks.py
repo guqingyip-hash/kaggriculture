@@ -3,10 +3,17 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from .action_chains import chain_priority_multiplier
 from .board import crop_positions, empty_positions, manhattan_distance, weed_positions
 from .economy_model import MARKET_PARAMS, projected_crop_profit
-from .models import Action, FarmPolicy, Position, Tile
+from .models import Action, FarmPolicy, Position, Tile, animal_plans
 from .routing import next_route_action
+
+
+# Kaggriculture has 30 days of 24 simultaneous turns.  A task deadline may
+# never extend beyond this final actionable step: work scheduled for a
+# hypothetical "tomorrow" on day 29 is work that can never happen.
+SEASON_LAST_STEP = 30 * 24 - 1
 
 
 @dataclass(frozen=True)
@@ -18,6 +25,10 @@ class Task:
     value: float
     action: tuple[Any, ...]
     crop: str | None = None
+    # Some actions are only executable by a worker already carrying an item.
+    # Keeping this on the task lets global matching avoid assigning FEED to a
+    # worker that would arrive empty-handed.
+    required_item: str | None = None
 
 
 @dataclass
@@ -67,6 +78,10 @@ class PersistentTaskQueue:
         positions: list[Position],
         current_step: int,
         persistent_bonus: float,
+        eligible_units: set[int] | None = None,
+        require_feasible: bool = False,
+        inventories: list[dict[str, int]] | None = None,
+        value_gated_chains: bool = False,
     ) -> dict[int, Task]:
         """Globally greedily match the best unit-task edges.
 
@@ -75,13 +90,41 @@ class PersistentTaskQueue:
         """
         edges: list[tuple[float, int, str]] = []
         for unit, position in enumerate(positions):
+            if eligible_units is not None and unit not in eligible_units:
+                continue
             previous = self.assignments.get(unit)
             for task in self.tasks.values():
+                if task.required_item is not None:
+                    inventory = inventories[unit] if inventories and unit < len(inventories) else {}
+                    if int(inventory.get(task.required_item, 0)) <= 0:
+                        continue
                 distance = manhattan_distance(position, task.target)
+                # Keep legacy urgency unchanged. The inclusive slot count is
+                # only used by the V2 feasibility check: the deadline step
+                # itself is still actionable.
                 remaining = max(0, task.deadline_step - current_step)
+                remaining_slots = remaining + 1
+                # A direct action still costs one turn after arrival. Do not
+                # assign a route that cannot reach and execute by the deadline.
+                if require_feasible and distance + 1 > remaining_slots:
+                    continue
+                # Positions reset at day end, so a walk that cannot reach and
+                # execute before midnight is erased even when the task itself
+                # survives until tomorrow. Never start such a route.
+                hours_left_today = 24 - (current_step % 24)
+                if require_feasible and distance + 1 > hours_left_today:
+                    continue
                 urgency = 240.0 / (remaining + 1)
                 continuity = persistent_bonus if previous == task.task_id else 0.0
-                utility = task.value + urgency + continuity - 4.0 * distance
+                chain_multiplier = 1.0
+                if value_gated_chains:
+                    chain_multiplier = chain_priority_multiplier(task.kind)
+                utility = (
+                    chain_multiplier * task.value
+                    + urgency
+                    + continuity
+                    - 4.0 * distance
+                )
                 edges.append((utility, unit, task.task_id))
         edges.sort(reverse=True)
 
@@ -119,6 +162,7 @@ def _task(
     value: float,
     action: tuple[Any, ...],
     crop: str | None = None,
+    required_item: str | None = None,
 ) -> Task:
     suffix = f":{crop}" if crop else ""
     return Task(
@@ -129,6 +173,7 @@ def _task(
         value=float(value),
         action=action,
         crop=crop,
+        required_item=required_item,
     )
 
 
@@ -171,11 +216,67 @@ def generate_tasks(
                     tasks.append(_task(
                         "HARVEST",
                         position,
-                        deadline=end_of_day + 24,
+                        # A normal harvest can wait until the following day,
+                        # but the final-day harvest must be completed before
+                        # the season closes.  The old deadline (743 on day
+                        # 29) understated urgency for crops that were about
+                        # to become worthless at step 719.
+                        deadline=min(SEASON_LAST_STEP, end_of_day + 24),
                         value=price * units,
                         action=("HARVEST",),
                         crop=crop,
                     ))
+
+    # Animal work is part of the same global queue as crop work.  Previously
+    # it only existed in local fallback logic, so a distant worker could claim
+    # a low-value crop task while a worker carrying WHEAT was not directed to
+    # a hungry animal.  A required-item constraint makes FEED executable.
+    plans_by_animal = {
+        plan.animal: plan for plan in animal_plans(policy)
+        if plan.target_count > 0
+    }
+    product_for_animal = {"GOOSE": "EGG", "COW": "MILK", "SHEEP": "WOOL"}
+    for y, row in enumerate(tiles):
+        for x, tile in enumerate(row):
+            if not isinstance(tile, dict) or "animal" not in tile:
+                continue
+            animal = str(tile.get("animal"))
+            plan = plans_by_animal.get(animal)
+            if plan is None:
+                continue
+            position = (x, y)
+            product = product_for_animal.get(animal, "EGG")
+            price = int(prices.get(product, MARKET_PARAMS[product][0]))
+            if int(tile.get("yield_units", 0)) > 0:
+                tasks.append(_task(
+                    "ANIMAL_HARVEST", position,
+                    deadline=min(SEASON_LAST_STEP, end_of_day + 24),
+                    value=max(120.0, price * int(tile.get("yield_units", 1))),
+                    action=("HARVEST",),
+                ))
+            if plan.collect_fertilizer and tile.get("fertilizer_available", False):
+                tasks.append(_task(
+                    "COLLECT_FERTILIZER", position,
+                    deadline=end_of_day + 24,
+                    value=100.0,
+                    action=("COLLECT_FERTILIZER",),
+                ))
+            if (plan.care and tile.get("fed_today", False)
+                    and not tile.get("cared_today", False)):
+                tasks.append(_task(
+                    "CARE", position,
+                    deadline=end_of_day,
+                    value=max(110.0, price * 0.75),
+                    action=("CARE",),
+                ))
+            if not tile.get("fed_today", False):
+                tasks.append(_task(
+                    "FEED", position,
+                    deadline=end_of_day,
+                    value=max(140.0, price),
+                    action=("FEED",),
+                    required_item="WHEAT",
+                ))
 
     for position in weed_positions(tiles):
         tasks.append(_task(

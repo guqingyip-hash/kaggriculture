@@ -24,6 +24,7 @@ class SellingPlan:
     minimum_price_ratio: float = 0.0
     liquidate_from_day: int = 27
     shed_pressure_limit: int = 80
+    impact_sorted: bool = False
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,10 @@ class AnimalPlan:
     last_purchase_day: int = 20
     care: bool = True
     collect_fertilizer: bool = True
+    buy_feed: bool = False
+    # A genome-controlled operating reserve for feed-dependent herds.  Keep
+    # the legacy value so existing policies retain their semantics.
+    feed_reserve_days: int = 3
 
 
 @dataclass(frozen=True)
@@ -57,6 +62,41 @@ class LandPlan:
 
 
 @dataclass(frozen=True)
+class ExecutionOptions:
+    """Cohesive executor feature profile.
+
+    Experimental execution behavior used to be represented by five booleans
+    threaded through the controller and planner.  Keeping them in one value
+    object makes tested profiles explicit and prevents accidental mixtures.
+    """
+
+    feasible_deadlines: bool = False
+    reserve_targets: bool = False
+    transport_priority: bool = False
+    transport_priority_from_day: int | None = None
+    value_gated_chains: bool = False
+
+
+DEFAULT_EXECUTION = ExecutionOptions()
+DEADLINE_ONLY_EXECUTION = ExecutionOptions(feasible_deadlines=True)
+DEADLINE_RESERVATION_EXECUTION = ExecutionOptions(
+    feasible_deadlines=True,
+    reserve_targets=True,
+)
+TRANSPORT_ONLY_EXECUTION = ExecutionOptions(transport_priority=True)
+EXECUTION_V2 = ExecutionOptions(
+    feasible_deadlines=True,
+    reserve_targets=True,
+    transport_priority=True,
+)
+VALUE_GATED_CHAIN_EXECUTION = ExecutionOptions(
+    feasible_deadlines=True,
+    reserve_targets=True,
+    value_gated_chains=True,
+)
+
+
+@dataclass(frozen=True)
 class FarmPolicy:
     crops: tuple[CropPlan, ...]
     max_hands_per_day: int = 0
@@ -65,6 +105,8 @@ class FarmPolicy:
     selling: SellingPlan = SellingPlan()
     fertilizer: FertilizerPlan = FertilizerPlan()
     animal: AnimalPlan = AnimalPlan()
+    # Multi-species herd spec; when non-empty it overrides `animal`.
+    animals: tuple[AnimalPlan, ...] = ()
     land: LandPlan = LandPlan()
     operating_cash_reserve: int = 0
     quadrant_scheduling: bool = False
@@ -73,6 +115,12 @@ class FarmPolicy:
     productive_hours_per_unit: int = 20
     global_task_scheduling: bool = False
     persistent_task_bonus: float = 30.0
+    execution: ExecutionOptions = DEFAULT_EXECUTION
+
+
+def animal_plans(policy: FarmPolicy) -> tuple[AnimalPlan, ...]:
+    """Configured herd spec: `animals` when set, else the legacy `animal`."""
+    return policy.animals if policy.animals else (policy.animal,)
 
 
 @dataclass(frozen=True)

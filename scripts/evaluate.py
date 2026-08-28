@@ -49,6 +49,12 @@ LOCAL_COMPETITIVE_OPPONENTS = {
     "modern_town_demand": "experiment_agents/opponent_town_demand.py",
     "modern_market_scarcity": "experiment_agents/opponent_market_scarcity.py",
     "modern_optimization": "experiment_agents/optimization_candidate.py",
+    "frozen_notebook_public_state": "experiment_agents/notebook_public_state_multi_route.py",
+    "frozen_notebook_shop_guard": "experiment_agents/notebook_adaptive_shop_guard.py",
+    "frozen_notebook_v16_premium_market": "experiment_agents/notebook_v16_premium_market.py",
+    "frozen_notebook_v17_market_storage": "experiment_agents/notebook_v17_market_storage.py",
+    "frozen_notebook_v20_adaptive_multiroute": "experiment_agents/notebook_v20_adaptive_multiroute.py",
+    "frozen_notebook_v21_route_portfolio": "experiment_agents/notebook_v21_route_portfolio.py",
 }
 MODERN_OPPONENTS = (
     "local_high_value",
@@ -60,6 +66,12 @@ MODERN_OPPONENTS = (
     "modern_town_demand",
     "modern_market_scarcity",
     "modern_optimization",
+    "frozen_notebook_public_state",
+    "frozen_notebook_shop_guard",
+    "frozen_notebook_v16_premium_market",
+    "frozen_notebook_v17_market_storage",
+    "frozen_notebook_v20_adaptive_multiroute",
+    "frozen_notebook_v21_route_portfolio",
 )
 OPPONENT_CHOICES = (
     *BUILT_IN_OPPONENTS,

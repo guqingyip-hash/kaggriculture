@@ -7,8 +7,8 @@ emit market orders.
 import math
 
 from .board import animal_positions, crop_positions, weed_positions
-from .models import Action, FarmPolicy, Tile
-from .economy_model import projected_crop_profit
+from .models import Action, FarmPolicy, Tile, animal_plans
+from .economy_model import market_price, projected_crop_profit
 
 BASE_PRODUCT_PRICES = {
     "WHEAT": 25,
@@ -93,8 +93,24 @@ def estimated_required_hands(
 
 
 def _reserve_for_operations(product: str, policy: FarmPolicy) -> int:
-    if product == "WHEAT" and policy.animal.target_count > 0:
-        return policy.animal.target_count
+    if product == "WHEAT":
+        feed_herd = sum(
+            plan.target_count
+            for plan in animal_plans(policy)
+            if plan.buy_feed and plan.target_count > 0
+        )
+        if feed_herd > 0:
+            # Match the feed-buy block in market_actions: keep roughly three
+            # days of WHEAT instead of churning the reserve through the
+            # near-zero sell/buy round trip.
+            return sum(
+                max(1, int(plan.feed_reserve_days)) * plan.target_count
+                for plan in animal_plans(policy)
+                if plan.buy_feed and plan.target_count > 0
+            )
+        herd = sum(plan.target_count for plan in animal_plans(policy))
+        if herd > 0:
+            return herd
     if product == "FERTILIZER" and policy.fertilizer.enabled:
         return policy.fertilizer.max_stock
     return 0
@@ -102,21 +118,34 @@ def _reserve_for_operations(product: str, policy: FarmPolicy) -> int:
 
 def _selling_orders(
     *, shed: dict[str, int], prices: dict[str, int], day: int,
-    policy: FarmPolicy
+    policy: FarmPolicy, market_inventory: dict[str, int] | None = None,
 ) -> list[Action]:
     orders: list[Action] = []
     shed_total = sum(max(0, int(value)) for value in shed.values())
     for product, base_price in BASE_PRODUCT_PRICES.items():
         stored = int(shed.get(product, 0))
         price = int(prices.get(product, base_price))
+        liquidating = day >= policy.selling.liquidate_from_day
         should_sell = (
-            day >= policy.selling.liquidate_from_day
+            liquidating
             or shed_total >= policy.selling.shed_pressure_limit
             or price >= base_price * policy.selling.minimum_price_ratio
         )
-        quantity = max(0, stored - _reserve_for_operations(product, policy))
+        # Liquidation keeps no reserve: stored feed wheat is worthless at
+        # final scoring, which pays final cash only.
+        reserve = 0 if liquidating else _reserve_for_operations(product, policy)
+        quantity = max(0, stored - reserve)
         if quantity > 0 and should_sell:
             orders.append(["SELL", product, quantity])
+    if policy.selling.impact_sorted and market_inventory is not None:
+        def price_impact(order: Action) -> float:
+            product, quantity = str(order[1]), int(order[2])
+            inventory = int(market_inventory.get(product, 10000))
+            return quantity * (
+                market_price(product, inventory)
+                - market_price(product, inventory + quantity)
+            )
+        orders.sort(key=price_impact, reverse=True)
     return orders
 
 
@@ -130,7 +159,6 @@ def market_actions(
     opponent_crops: dict[str, int] | None = None,
 ) -> list[Action]:
     """Build an ordered market queue under one shared cash budget."""
-    del market_inventory  # Reserved for later supply-aware EA features.
     orders: list[Action] = []
     remaining_money = int(money)
     planned_hires = int(hires_today)
@@ -143,17 +171,23 @@ def market_actions(
         spendable = max(0, remaining_money - operating_reserve)
         return min(requested, spendable // max(1, cost))
 
-    while len(orders) < MAX_MARKET_ORDERS and should_hire(
+    # Hires are planned first (they hold cash priority, matching the legacy
+    # contract) but appended only after all other orders: a hire loop that
+    # fills the 10-order queue starves every buy and sell (observed: 10
+    # HIREs/day, zero buys, zero income). Whatever slots remain go to hires.
+    hire_orders: list[Action] = []
+    while should_hire(
         money=remaining_money, hires_today=planned_hires,
         day=day, hour=hour, policy=policy, maximum_hands=useful_hand_limit,
     ):
-        orders.append(["HIRE"])
+        hire_orders.append(["HIRE"])
         remaining_money -= fibonacci_hire_cost(planned_hires)
         planned_hires += 1
 
     current_prices = prices or {}
     for order in _selling_orders(
-        shed=shed, prices=current_prices, day=day, policy=policy
+        shed=shed, prices=current_prices, day=day, policy=policy,
+        market_inventory=market_inventory,
     ):
         if len(orders) >= MAX_MARKET_ORDERS:
             break
@@ -193,19 +227,46 @@ def market_actions(
             orders.append(["BUY_LAND"])
             remaining_money -= land_cost
 
-    animal = policy.animal.animal
-    placed = len(animal_positions(tiles, animal))
-    carried = sum(int(inv.get(animal, 0)) for inv in (carried_inventories or []))
-    animal_deficit = max(
-        0, policy.animal.target_count - placed
-        - int(shed.get(animal, 0)) - carried,
-    )
-    if day <= policy.animal.last_purchase_day and animal_deficit > 0:
+    for plan in animal_plans(policy):
+        if plan.target_count <= 0 or day > plan.last_purchase_day:
+            continue
+        animal = plan.animal
+        placed = len(animal_positions(tiles, animal))
+        carried = sum(
+            int(inv.get(animal, 0)) for inv in (carried_inventories or [])
+        )
+        animal_deficit = max(
+            0, plan.target_count - placed - int(shed.get(animal, 0)) - carried,
+        )
+        if animal_deficit <= 0:
+            continue
         cost = ANIMAL_COSTS[animal]
         quantity = affordable_quantity(cost, animal_deficit)
         if quantity > 0 and len(orders) < MAX_MARKET_ORDERS:
             orders.append(["BUY_ANIMAL", animal, quantity])
             remaining_money -= quantity * cost
+
+    # Livestock feed chain: keep roughly three days of WHEAT on hand. From
+    # day 28 the remaining production cannot repay bought feed, so stop.
+    feed_requirement = sum(
+        max(1, int(plan.feed_reserve_days)) * plan.target_count
+        for plan in animal_plans(policy)
+        if plan.buy_feed and plan.target_count > 0
+    )
+    if feed_requirement > 0 and day < 28:
+        carried_wheat = sum(
+            int(inv.get("WHEAT", 0)) for inv in (carried_inventories or [])
+        )
+        feed_deficit = max(
+            0, feed_requirement - int(shed.get("WHEAT", 0)) - carried_wheat,
+        )
+        wheat_price = int(
+            current_prices.get("WHEAT", BASE_PRODUCT_PRICES["WHEAT"])
+        )
+        quantity = affordable_quantity(wheat_price, feed_deficit)
+        if quantity > 0 and len(orders) < MAX_MARKET_ORDERS:
+            orders.append(["BUY_PRODUCT", "WHEAT", quantity])
+            remaining_money -= quantity * wheat_price
 
     if policy.fertilizer.enabled:
         carried_fertilizer = sum(
@@ -247,4 +308,6 @@ def market_actions(
         if quantity > 0 and len(orders) < MAX_MARKET_ORDERS:
             orders.append(["BUY_SEED", crop_plan.crop, quantity])
             remaining_money -= quantity * crop_plan.seed_price
-    return orders
+
+    hire_slots = max(0, MAX_MARKET_ORDERS - len(orders))
+    return hire_orders[:hire_slots] + orders

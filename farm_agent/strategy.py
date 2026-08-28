@@ -4,7 +4,12 @@ from dataclasses import dataclass, replace
 from typing import Iterable
 
 from .board import crop_positions
-from .economics import LAND_PRICES, fibonacci_hire_cost
+from .economics import (
+    ANIMAL_COSTS,
+    BASE_PRODUCT_PRICES,
+    LAND_PRICES,
+    fibonacci_hire_cost,
+)
 from .economy_model import (
     CROP_ECONOMICS,
     MARKET_PARAMS,
@@ -21,8 +26,15 @@ from .models import (
     FarmPolicy,
     LandPlan,
     SellingPlan,
+    animal_plans,
 )
 from .state import AgentState
+
+
+SEED_PRICES = {
+    "WHEAT": 10, "CARROT": 20, "TOMATO": 50,
+    "STRAWBERRY": 100, "MELON": 80,
+}
 
 
 @dataclass(frozen=True)
@@ -37,10 +49,7 @@ class CandidatePlan:
 
 def _crop_plan(crop: str, target: int) -> CropPlan:
     facts = CROP_ECONOMICS[crop]
-    seed_price = {
-        "WHEAT": 10, "CARROT": 20, "TOMATO": 50,
-        "STRAWBERRY": 100, "MELON": 80,
-    }[crop]
+    seed_price = SEED_PRICES[crop]
     return CropPlan(
         crop,
         max(0, target),
@@ -48,6 +57,56 @@ def _crop_plan(crop: str, target: int) -> CropPlan:
         facts.max_yield_day,
         max(0, 29 - facts.max_yield_day),
     )
+
+
+def maintain_existing_crop_coverage(
+    policy: FarmPolicy, state: AgentState,
+) -> FarmPolicy:
+    """Preserve water/harvest coverage for crops from a prior daily plan.
+
+    The daily selector may choose a new investment portfolio, but a planted
+    crop is a sunk commitment. If it is absent from today's policy,
+    ``generate_tasks`` ignores it. Coverage plans have `last_planting_day=-1`,
+    so this never buys or plants an unselected crop; it only keeps existing
+    water and harvest work eligible.
+    """
+    represented = {plan.crop for plan in policy.crops}
+    coverage: list[CropPlan] = []
+    for crop, facts in CROP_ECONOMICS.items():
+        existing = len(crop_positions(state.tiles, crop))
+        if existing <= 0 or crop in represented:
+            continue
+        coverage.append(CropPlan(
+            crop=crop,
+            target_plots=existing,
+            seed_price=SEED_PRICES[crop],
+            harvest_age_days=facts.max_yield_day,
+            last_planting_day=-1,
+        ))
+    return replace(policy, crops=policy.crops + tuple(coverage))
+
+
+def adjust_harvest_ages(policy: FarmPolicy, offset: int) -> FarmPolicy:
+    """Return a policy with a bounded harvest-timing experiment applied.
+
+    Negative offsets harvest earlier and positive offsets wait longer.  The
+    first-yield day is a hard lower bound, so an experiment cannot request an
+    impossible pre-yield harvest.  Planting and all capital controls remain
+    unchanged; this isolates harvest timing from the rest of the route.
+    """
+    if offset == 0:
+        return policy
+    adjusted = tuple(
+        replace(
+            plan,
+            harvest_age_days=max(
+                CROP_ECONOMICS[plan.crop].first_yield_day,
+                plan.harvest_age_days + offset,
+            ),
+        )
+        for plan in policy.crops
+    )
+    return replace(policy, crops=adjusted)
 
 
 def _portfolio(
@@ -136,6 +195,195 @@ def _opponent_hedge(
     )
 
 
+def livestock_annuity_policy(
+    unlocked_shops: tuple[str, ...] | list[str],
+) -> FarmPolicy:
+    """Champion-blueprint mixed herd: COW+SHEEP annuity in PASTUREs.
+
+    Herd composition reacts to Town: YARN_STORE pushes sheep, the milk
+    shops push cows, otherwise the default 8C6S mix. Feed wheat is bought
+    to keep roughly a three-day reserve per the champion blueprint.
+    """
+    shops = set(unlocked_shops)
+    if "YARN_STORE" in shops:
+        cows, sheep = 6, 10
+    elif shops & {"PIZZA_SHOP", "ICE_CREAM_SHOP", "SMOOTHIE_SHOP"}:
+        cows, sheep = 10, 4
+    else:
+        cows, sheep = 8, 6
+    return FarmPolicy(
+        crops=(
+            CropPlan("WHEAT", 8, 10, 4, 20),
+            CropPlan("MELON", 12, 80, 12, 17),
+        ),
+        max_hands_per_day=12,
+        minimum_cash_after_hire=500,
+        last_hiring_day=28,
+        workload_based_hiring=False,
+        selling=SellingPlan(
+            minimum_price_ratio=0.0,
+            liquidate_from_day=27,
+            shed_pressure_limit=80,
+            impact_sorted=True,
+        ),
+        animals=(
+            AnimalPlan(
+                "COW", "PASTURE", cows, 11,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+            AnimalPlan(
+                "SHEEP", "PASTURE", sheep, 11,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+        ),
+        land=LandPlan(
+            target_quadrants=3,
+            minimum_cash_after_purchase=500,
+            earliest_purchase_day=2,
+            last_purchase_day=18,
+        ),
+        operating_cash_reserve=800,
+    )
+
+
+def v16_bootstrap_livestock_policy(
+    day: int,
+    *,
+    staged_cows: bool = True,
+    target_quadrants: int = 3,
+    diversified_crops: bool = True,
+) -> FarmPolicy:
+    """Small, staged herd inspired by the *observable* V16 opening.
+
+    This is deliberately not a replay clone.  The frozen V16 trace shows a
+    1C/1S start, followed by one additional cow on days 5--8, rather than an
+    unaffordable full herd bought at once.  We express that as an ordinary
+    policy so our normal market, task, and legality layers remain in charge.
+    It is an experimental candidate only; the promoted baseline does not
+    receive it unless a caller explicitly opts in.
+    """
+    normalized_day = max(0, int(day))
+    cows = (
+        1 + min(4, max(0, normalized_day - 4))
+        if staged_cows else 1
+    )
+    crops = (
+        CropPlan("WHEAT", 10, 10, 4, 24),
+        CropPlan("MELON", 10, 80, 12, 17),
+        CropPlan("STRAWBERRY", 6, 100, 10, 18),
+    ) if diversified_crops else (
+        CropPlan("WHEAT", 18, 10, 4, 24),
+    )
+    return FarmPolicy(
+        crops=crops,
+        # V16 starts with five hires, then grows labour only once its cash
+        # loop has begun.  The market budget keeps the early hire count legal.
+        max_hands_per_day=10,
+        minimum_cash_after_hire=0,
+        last_hiring_day=28,
+        workload_based_hiring=False,
+        selling=SellingPlan(
+            minimum_price_ratio=0.0,
+            liquidate_from_day=27,
+            shed_pressure_limit=60,
+            impact_sorted=True,
+        ),
+        animals=(
+            AnimalPlan(
+                "COW", "PASTURE", cows, 8,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+            AnimalPlan(
+                "SHEEP", "PASTURE", 1, 8,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+        ),
+        land=LandPlan(
+            target_quadrants=max(1, min(4, int(target_quadrants))),
+            minimum_cash_after_purchase=500,
+            earliest_purchase_day=2,
+            last_purchase_day=18,
+        ),
+        operating_cash_reserve=0,
+        dynamic_crop_ranking=True,
+    )
+
+
+def _v16_bootstrap_candidate(
+    state: AgentState, variant: str = "full",
+) -> tuple[FarmPolicy, tuple[str, ...]]:
+    variants = {
+        "full": dict(staged_cows=True, target_quadrants=3,
+                     diversified_crops=True),
+        "no_cow_ramp": dict(staged_cows=False, target_quadrants=3,
+                            diversified_crops=True),
+        "one_quadrant": dict(staged_cows=True, target_quadrants=1,
+                              diversified_crops=True),
+        "wheat_only": dict(staged_cows=True, target_quadrants=3,
+                           diversified_crops=False),
+        "strawberry_milk": dict(staged_cows=True, target_quadrants=3,
+                                 diversified_crops=True),
+        "strawberry_no_cow": dict(staged_cows=True, target_quadrants=3,
+                                   diversified_crops=True),
+        "cow_no_strawberry": dict(staged_cows=True, target_quadrants=3,
+                                   diversified_crops=True),
+    }
+    if variant not in variants:
+        raise ValueError(f"unknown V16 bootstrap variant: {variant}")
+    policy = v16_bootstrap_livestock_policy(state.day, **variants[variant])
+    strawberry_crops = (
+        CropPlan("WHEAT", 10, 10, 4, 24),
+        CropPlan("STRAWBERRY", 12, 100, 10, 18),
+    )
+    if variant in {"strawberry_milk", "strawberry_no_cow"}:
+        policy = replace(policy, crops=strawberry_crops)
+    elif variant == "cow_no_strawberry":
+        policy = replace(policy, crops=(
+            CropPlan("WHEAT", 10, 10, 4, 24),
+            CropPlan("MELON", 10, 80, 12, 17),
+        ))
+    if variant == "strawberry_no_cow":
+        policy = replace(policy, animals=(
+            AnimalPlan(
+                "COW", "PASTURE", 0, 8,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+            AnimalPlan(
+                "SHEEP", "PASTURE", 1, 8,
+                care=True, collect_fertilizer=True, buy_feed=True,
+            ),
+        ))
+    cows = next(plan.target_count for plan in policy.animals
+                if plan.animal == "COW")
+    return policy, (
+        f"bootstrap ablation variant: {variant}",
+        f"staged livestock bootstrap: {cows} COW + 1 SHEEP",
+        "trace-derived schedule: add cows only after day-4 cashflow",
+        "3-quadrant expansion after day 2 subject to cash gate",
+    )
+
+
+def _livestock_annuity_candidate(
+    state: AgentState,
+) -> tuple[FarmPolicy, tuple[str, ...]]:
+    shops = state.unlocked_shops
+    policy = livestock_annuity_policy(shops)
+    herd = ", ".join(
+        f"{plan.target_count} {plan.animal}" for plan in policy.animals
+    )
+    if "YARN_STORE" in shops:
+        signal = "YARN_STORE → sheep-heavy herd"
+    elif set(shops) & {"PIZZA_SHOP", "ICE_CREAM_SHOP", "SMOOTHIE_SHOP"}:
+        signal = "milk shop → cow-heavy herd"
+    else:
+        signal = "no dairy/yarn shop signal → default herd"
+    reasons = (
+        f"livestock annuity herd: {herd}",
+        signal,
+    )
+    return policy, reasons
+
+
 def _daily_hire_cost(hands: int) -> int:
     return sum(fibonacci_hire_cost(index) for index in range(max(0, hands)))
 
@@ -201,17 +449,31 @@ def score_policy(
     capital_penalty = max(0.0, required_cash - state.money) * 1.5
 
     animal_value = 0.0
-    if policy.animal.target_count > 0:
-        product = {
-            "GOOSE": "EGG", "COW": "MILK", "SHEEP": "WOOL"
-        }[policy.animal.animal]
+    for plan in animal_plans(policy):
+        if plan.target_count <= 0:
+            continue
+        product = {"GOOSE": "EGG", "COW": "MILK", "SHEEP": "WOOL"}[plan.animal]
         animal_units = max(0, evaluation_days - {
             "GOOSE": 4, "COW": 8, "SHEEP": 6
-        }[policy.animal.animal])
-        animal_value = (
-            policy.animal.target_count
+        }[plan.animal])
+        care_multiplier = 1.8 if plan.care else 1.0
+        product_revenue = (
+            plan.target_count
             * animal_units
             * state.market_prices.get(product, MARKET_PARAMS[product][0])
+            * care_multiplier
+        )
+        fertilizer_revenue = (
+            plan.target_count * evaluation_days * 0.8
+            * BASE_PRODUCT_PRICES["FERTILIZER"]
+        )
+        purchase_cost = plan.target_count * ANIMAL_COSTS[plan.animal]
+        feed_cost = (
+            plan.target_count * evaluation_days
+            * BASE_PRODUCT_PRICES["WHEAT"]
+        )
+        animal_value += (
+            product_revenue + fertilizer_revenue - purchase_cost - feed_cost
         )
 
     return (
@@ -224,21 +486,19 @@ def generate_candidate_plans(
     state: AgentState,
     *,
     opponent_crops: dict[str, int] | None = None,
+    allow_capital_conservative: bool = True,
+    allow_livestock_annuity: bool = False,
+    allow_v16_bootstrap: bool = False,
+    v16_bootstrap_variant: str = "full",
 ) -> list[CandidatePlan]:
-    """Generate diverse, legal policy candidates for the current day."""
+    """Generate diverse, legal policy candidates for the current day.
+
+    ``livestock_annuity`` stays opt-in until offline evaluation justifies
+    letting the production selector pick it over the promoted baseline.
+    """
     opponent = opponent_crops or {}
     candidates: list[tuple[str, FarmPolicy, tuple[str, ...]]] = [
         ("baseline_v5", ECONOMIC_V5, ("promoted deterministic baseline",)),
-        (
-            "capital_conservative",
-            replace(
-                ECONOMIC_V5,
-                max_hands_per_day=4,
-                land=replace(ECONOMIC_V5.land, target_quadrants=1),
-                operating_cash_reserve=1800,
-            ),
-            ("preserve cash and avoid early idle labour",),
-        ),
         (
             "land_expansion",
             replace(
@@ -260,6 +520,17 @@ def generate_candidate_plans(
             ("short planting window and guaranteed liquidation",),
         ),
     ]
+    if allow_capital_conservative:
+        candidates.append((
+            "capital_conservative",
+            replace(
+                ECONOMIC_V5,
+                max_hands_per_day=4,
+                land=replace(ECONOMIC_V5.land, target_quadrants=1),
+                operating_cash_reserve=1800,
+            ),
+            ("preserve cash and avoid early idle labour",),
+        ))
     town_policy, town_reasons = _town_candidate(state)
     scarcity_policy, scarcity_reasons = _scarcity_candidate(state)
     hedge_policy, hedge_reasons = _opponent_hedge(opponent)
@@ -268,6 +539,18 @@ def generate_candidate_plans(
         ("market_scarcity", scarcity_policy, scarcity_reasons),
         ("opponent_hedge", hedge_policy, hedge_reasons),
     ])
+    if allow_livestock_annuity:
+        annuity_policy, annuity_reasons = _livestock_annuity_candidate(state)
+        candidates.append(
+            ("livestock_annuity", annuity_policy, annuity_reasons)
+        )
+    if allow_v16_bootstrap:
+        bootstrap_policy, bootstrap_reasons = _v16_bootstrap_candidate(
+            state, v16_bootstrap_variant,
+        )
+        candidates.append(
+            ("v16_bootstrap_livestock", bootstrap_policy, bootstrap_reasons)
+        )
 
     result = []
     for name, policy, reasons in candidates:

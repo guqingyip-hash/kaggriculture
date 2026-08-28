@@ -635,3 +635,190 @@ The modern dataset smoke completed all nine opponents and both seats on seed
 24500: 18 episodes and 540 daily rows, split into 240 train, 240 validation,
 and 60 strict test rows by seed/opponent/Town groups. This validates data
 engineering, not model generalization.
+
+## E2/E3 loss-attribution hypotheses (2026-08-26, Kimi)
+
+Two analysis-only experiments. Neither changes the promoted policy; both are
+diagnostics whose promotion gate is "measured loss is large enough to exceed
+the cost of a fix" (H2) and "effective work rate explains score variance" (H1).
+
+H2 (terminal loss): the promoted agent loses material terminal value through
+(a) harvestable-but-unharvested crops, (b) harvested-but-unsold inventory
+(shed + unit inventories at season end), and (c) shed-capacity overflow
+destroyed at DROP. Experiment: `scripts/audit_terminal.py` runs matched games
+and decomposes the terminal gap into never-planted capacity, unharvested
+value, unsold value, and overflow-destroyed value.
+
+H1 (action value): unit-hours are dominated by movement and avoidable idle
+rather than confirmed productive work, so the marginal hired hand contributes
+less than its Fibonacci cost. Experiment: `scripts/trace_action_value.py`
+classifies every unit-hour using TransitionAuditor-style requested-vs-
+confirmed reconciliation and reports the productive share by unit role.
+
+Falsification: if overflow + unsold + unharvested terminal value is small
+relative to final score, liquidation work is deprioritized; if confirmed
+productive work already occupies most unit-hours, hiring/utilization work is
+deprioritized.
+
+## Livestock annuity champion-killer family (2026-08-26, Kimi)
+
+Added a multi-species "livestock annuity" candidate family reverse-engineered
+from the champion notebooks: a mixed COW+SHEEP herd in PASTUREs living off
+fertilizer/milk/wool annuity income. Champion-blueprint constants: default
+8 COW + 6 SHEEP, YARN_STORE in Town → 6C/10S (sheep-heavy), milk shops
+(PIZZA_SHOP/ICE_CREAM_SHOP/SMOOTHIE_SHOP) → 10C/4S (cow-heavy); animals
+bought incrementally through day 11; market-bought feed WHEAT keeps roughly
+a 3-day reserve (`3 * herd`); CARE on fed days and daily fertilizer
+collection stay enabled.
+
+Changes: `AnimalPlan.buy_feed`, `SellingPlan.impact_sorted`, and the
+multi-species `FarmPolicy.animals` tuple (with the `animal_plans()` helper
+falling back to the legacy single-species `animal`); `market_actions` buys
+each species' deficit, buys feed WHEAT when `buy_feed` is set, and can sort
+sell orders by descending price impact (`qty * (price(inv) - price(inv+qty))`)
+when `market_inventory` is available; `plan_unit_action` generalizes the
+animal cascade (place/feed/pickup/on-tile/build) across species sharing
+PASTURE; `score_policy` now values each animal plan as a net annuity
+(product revenue ×1.8 when cared, plus fertilizer byproduct at
+`0.8 * count * days * $100`, minus purchase and feed costs).
+`experiment_agents/livestock_annuity.py` rebuilds the herd spec from the
+live observation each call (closed-loop Town-conditional re-selection).
+
+Gating note: the family sits behind `allow_livestock_annuity=False` in
+`generate_candidate_plans`, so the production selector (`main.py`) is
+unchanged until offline evaluation justifies promoting it; the experiment
+entry point forces the policy directly and does not need the flag. The
+analytic score currently overvalues the family (fertilizer priced at
+`0.8 * $100/day/animal` with no glut model — smoke games vs starter scored
+~21-22k, on par with ECONOMIC_V5 rather than the ~119k analytic estimate),
+which is the main calibration task before enabling the flag.
+
+Follow-up (2026-08-27): the first frozen-champion evaluation was a rout —
+0/12 wins, 844-35.6k mean range versus 110-173k for the champions. Replay
+diagnosis ranked seven root causes: cash pinned at the operating reserve by
+workload-based hiring (the herd never reached its labour cap), a one-wheat
+PICKUP that starved the feed tour, an under-hiring workload estimate,
+CARE/HARVEST starvation (the shed-pickup cascade fired before the on-tile
+animal-service block, so units standing on fed animals walked away to fetch
+wheat), no land expansion, species purchase ordering (kept as-is), and
+endgame feed waste (bought WHEAT after day 28 can never repay itself).
+Fixes R1-R7: `workload_based_hiring=False` so hiring runs to the
+12-hand cap (R1); the WHEAT sell reserve for `buy_feed` herds is now
+`3 * target` matching the feed-buy block, and liquidation day clears the
+reserve to zero (R2); the shed WHEAT pickup now carries
+`min(len(hungry), stored)` for the whole tour (R3); a unit standing on a
+configured animal services it (HARVEST/COLLECT_FERTILIZER/CARE) before the
+shed-pickup cascade, falling through when nothing is due (R4); a three-
+quadrant `LandPlan` (days 2-18, $500 post-purchase floor) was added (R5);
+R6 skipped; feed buys stop from day 28 (R7). Full unittest suite: 198/198
+OK. Promotion still gated on the pending frozen-champion re-evaluation.
+
+## Execution V3: audit off-by-one, correctness fixes, chain-continuity rejection (2026-08-28, Kimi)
+
+Measurement integrity first: `scripts/trace_action_value.py` and
+`scripts/audit_terminal.py` paired `steps[k].action` with the wrong
+transition — the action returned for the observation at `steps[k]` is
+recorded on `steps[k + 1]`. The "86% no-effect WATER / ~1,788 no-effect
+MOVE" figures behind the Execution V2 task were this artifact. Corrected
+pairing on a matched episode (seed 32700, vs `modern_optimization`):
+water no-effect 12 of 1,602 (~0.7%), move no-effect 92 (mostly hour-23
+routes erased by the day-end position reset), productive share 18.0%.
+The real remaining waste is early-phase avoidable PASS (947 of 1,254 in
+days 0-9: hired hands with no reachable work) and movement volume.
+
+Correctness fixes shipped (unconditional, benefit every global-scheduling
+policy): global PLANT emission now checks the `SchedulingLedger` seed
+count before emitting (`farm_agent/planning.py`) — the engine atomically
+rejects ALL PLANT requests for a crop when they exceed seed stock, and the
+global queue could assign more PLANTs than seeds (~54 no-op PLANTs per
+episode); routes that cannot reach and execute before the day-end position
+reset are never assigned (`farm_agent/tasks.py`, under the existing
+`require_feasible` flag). New regression tests: `tests/test_execution_v3.py`
+(pairing, seed ledger, day-end feasibility). Full suite: 224/224 OK.
+
+Chain-continuity experiment, REJECTED by matched evaluation:
+`experiment_agents/execution_v3_candidate.py` enables `execution_v2`
+(V2.1 + excluding carrying units from new field tasks so they finish the
+HARVEST→DROP chain). Matched 12 games per arm (frozen
+`notebook_public_state_multi_route` + `notebook_adaptive_shop_guard`,
+seeds 27000-27002, both seats; reports
+`reports/execution_v3_vs_champions_27000.json` and
+`reports/execution_v21_vs_champions_27000.json`):
+
+| Arm | Wins | Mean score | P10 | Worst-20% |
+|---|---:|---:|---:|---:|
+| V2.1 (+ correctness fixes) | 0/12 | 24,474.75 | 20,473.1 | 21,208.3 |
+| V3 (chain continuity) | 0/12 | 18,277.83 | 17,587.0 | 17,559.0 |
+
+V3 lost all 12 pairings (per-game delta -1,445 to -10,708). Excluding
+carrying units from field work strands more value in skipped field work
+than the faster DROP chain recovers — consistent with the V2.1 ablation's
+warning against forced transport priority. Conclusion: chain continuity
+needs value-gating (carried value vs skipped-task value), not blanket
+exclusion; the candidate stays experimental and unpromoted. `main.py`
+unchanged throughout. Champions still out of reach (~119k-173k vs our
+~24k): the binding constraint is strategic output per unit-hour, not
+action validity.
+
+## V16 bootstrap finalist check on held-out seeds (2026-08-28, Kimi)
+
+Followed the staged-capital line: ran `run_v16_bootstrap_finalist_ablation.py`
+(full_bootstrap vs wheat_led_bootstrap) against frozen V16/V17 on held-out
+seeds 34500-34502, both seats, 12 games per arm
+(`reports/v16_bootstrap_finalist_34500.json`). Zero agent-error turns, zero
+wins for either arm (champions score ~150k).
+
+Constant-baseline comparison: wheat-led leads on mean own score (38,388 vs
+31,438), mean score difference (-113,725 vs -122,394), P10 difference
+(-128,050 vs -147,259) and worst-20% difference (-129,845 vs -145,536).
+The only reversed metric is minimum own score (22,111 vs 26,923): the
+wheat-led low tail stays unstable on fresh seeds, matching the earlier
+34401 observation. Per-opponent, wheat-led's margin advantage holds on both
+V16 (-111,336 vs -112,028) and V17 (-116,114 vs -132,759).
+
+Conclusion: "always wheat-led" is the better constant baseline on this
+sample, but the fat low tail keeps the context-selector question open.
+Neither arm is competitive; do not promote, and do not build the selector
+until a feature-tagged paired dataset shows a reliable condition. Next
+data need: per-game state features (market inventory/prices, Town shops,
+opponent posture) joined to per-arm score differences.
+
+## Champion income decomposition: what the 150-190k is actually made of (2026-08-28, Kimi)
+
+Traced V16/V17 vs `pass` on seed 34500 with transition-correct pairing
+(`.tmp/trace_champion_income.py`; sell quantities shed-capped, revenue valued
+at pre-order prices — decomposition, not exact accounting).
+
+V16 (8C/4S, final 180,940): STRAWBERRY 249u/≈52k, MILK 132u/≈38k,
+WOOL 107u/≈23k, FERTILIZER 189u/≈15k, WHEAT 332u/≈14k, MELON 12u/≈2k.
+V17 (10C/4S, final 189,222): MILK 218u/≈56k, STRAWBERRY 151u/≈36k,
+WHEAT 579u/≈25k, WOOL 92u/≈22k, FERTILIZER 213u/≈16k.
+
+Mechanism gaps vs our candidate families:
+
+1. Strawberry is the compounding engine (ongoing, interval 2, base $120,
+   $100 seed — capital-heavy day-0 deployment). Our portfolios are
+   melon-led; champions treat melon as a side dish (12-25 units).
+2. Milk, not fertilizer, is the animal annuity core (38-56k vs 15-16k);
+   CARE-doubled production sold early before the glut.
+3. All-in day-0 capital: champions spend 3,000 to <30 on day 0, survive a
+   days 1-8 cash trough on early sales, reach 2 quadrants by day 8 and 3 by
+   day 12, then compound exponentially (≈11k day 12 → ≈124k day 24).
+4. Wheat is grown in bulk for feed AND surplus resale (332-579 units sold).
+
+Implication: neither finalist arm (full / wheat-led bootstrap) contains the
+strawberry+milk engine; the next arm hypothesis is a strawberry-led,
+cow-heavy bootstrap. Not built yet — pending the constant-baseline
+confirmation and the feature-tagged dataset.
+
+## Constant-baseline confirmation, 8 seeds (2026-08-28, Kimi)
+
+Extended the finalist check to seeds 34600-34604
+(`reports/v16_bootstrap_finalist_34600.json`) and pooled with the 34500
+batch: 32 paired (opponent, seed, seat) conditions. Wheat-led beats full
+bootstrap in 20/32 conditions with a mean paired margin gain of +8,794
+(stable across batches: +8.7k on 34500-34502, +8.9k on 34600-34604), but
+12/32 conditions reverse, worst -41k. Verdict: "always wheat-led" is the
+better constant baseline by mean and worst-20% difference; it does not
+dominate, so the low-tail risk is real and a context selector has headroom
+IF features predict the reversals. Both arms remain 0/32 in wins.

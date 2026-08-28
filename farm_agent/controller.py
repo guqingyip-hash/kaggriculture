@@ -25,6 +25,7 @@ def act_with_policy(
         prices=state.market_prices,
         hour=state.hour,
         task_queue=memory_for_player(state.player).task_queue,
+        execution=policy.execution,
     )
     memory = memory_for_player(state.player)
     opponent_crops = (

@@ -51,6 +51,9 @@ The long-term medal target and multi-agent design are documented in
 `docs/GOLD_MEDAL_STRATEGY.md`.
 The historical-competition ETO research plan is documented in
 `docs/ETO_TRANSFER_ROADMAP.md`.
+The two unpacked expert agents, online Optimization Agent architecture, and
+evidence-gated integration sequence are documented in
+`docs/OPTIMIZATION_AGENT_INTEGRATION_ROADMAP.md`.
 
 ## Research rules
 

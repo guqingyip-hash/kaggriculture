@@ -116,6 +116,38 @@ All public artifacts must be re-validated under the installed environment
 version. Historical margins from older environment releases (for example
 pre-1.32.7 scarcity economics) are not comparable evidence.
 
+### Locally supplied notebook artifacts
+
+The two user-selected notebooks are now available locally and were statically
+unpacked under `Desktop/数学建模训练/kaggriculture-integrated-agent`. Kaggle API
+authentication is no longer required to inspect them. Their license and
+redistribution status still require verification, so the extracted code is
+reference material and an unpromoted frozen expert, not project source.
+
+Verified findings:
+
+- Adaptive Shop Guard contains five 719-action macro routes and 11 bundled
+  modules. Its active configuration uses shop-aware route selection,
+  bakery-capital conditions, clone/opponent market pre-emption, execution
+  repair, and terminal handling. Bundled market-maker and exposure modules are
+  disabled in the inspected configuration.
+- Adaptive Public-State Multi-Route embeds Moon, Mutoy, and Munib experts,
+  keeps stateful experts synchronized, routes on public opponent/shop evidence,
+  and supports a market-only delta overlay. Its second-YARN patch demonstrates
+  the requirement that a route may not diverge before the evidence used to
+  select it is observable.
+- Both artifacts are replay-derived expert systems with online guards, not
+  learned universal planners. Their primary value is as expert proposals,
+  opponent-pool members, imitation sources, and component-level ablation
+  targets.
+- Static structure and one saved smoke run are not strength evidence. Both
+  agents require environment-1.32.7, both-seat, multi-seed, modern-pool
+  validation before any integration claim.
+
+The concrete integration sequence and the boundary between the online
+Optimization Agent and offline ETO are documented in
+`docs/OPTIMIZATION_AGENT_INTEGRATION_ROADMAP.md`.
+
 ## Transferable knowledge types
 
 ### Strategy primitives
