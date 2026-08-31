@@ -106,3 +106,51 @@ until the single-agent data schema and attribution gates are stable.
    data only when the domain key matches.
 6. After that macro round, choose representative strategies and start the
    matched execution panel; train `S_exec(E | G, z)` separately.
+
+## Three-day island-EA and uncertainty-surrogate milestone
+
+This is a required near-term milestone for the single-agent research loop.
+The surrogate must be used **inside** the EA loop, but only after a real-data
+bootstrap. It must never pre-filter a population when there is no empirical
+support for the current genome/executor domain.
+
+```text
+bootstrap real labels
+  -> fit regression/classification/ranking ensemble
+  -> estimate uncertainty from ensemble disagreement
+  -> surrogate-assisted island EA
+  -> real rollout and archive update
+  -> retrain ensemble
+```
+
+The first implementation uses four logical islands and eight rollout workers:
+
+```text
+I1: transferred mechanisms       I2: livestock/compound production
+I3: crop/market/recovery          I4: random, boundary and interaction search
+```
+
+The islands share one genome schema, global real-label archive and uncertainty
+ensemble. They retain separate search distributions, use frozen-gene masks for
+causal experiments, and exchange only a small number of complete elite genomes
+on a fixed migration interval. Four islands are the search topology; eight
+workers are only the evaluation parallelism.
+
+### Three-day acceptance plan
+
+```text
+Day 1: implement island populations, frozen masks, 4-worker correctness
+       smoke, then 8-worker benchmark; no surrogate filtering before bootstrap.
+
+Day 2: collect a stratified real bootstrap, train a 20-member ensemble,
+       add mean/uncertainty/win/diversity acquisition with protected quotas,
+       and verify that frozen genes remain unchanged.
+
+Day 3: run one complete four-round cycle, audit labels and migrations,
+       select one robust global incumbent, and compare it against the fixed
+       baseline on held-out seeds/opponents.
+```
+
+The three-day target means a tested and measurable first version of this
+loop, not a guarantee of a 120k strategy or a medal. The competition agent
+remains deterministic and does not call the surrogate or LLM at runtime.
