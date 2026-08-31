@@ -1,0 +1,74 @@
+"""Build a clean, fixed-executor four-island V2 population."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
+from farm_agent.unified_genome_v2 import SCHEMA_VERSION
+
+
+def read_rows(path: Path | None) -> list[dict]:
+    if path is None:
+        return []
+    if not path.exists():
+        raise FileNotFoundError(path)
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--size", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=63300)
+    parser.add_argument("--source-labels", type=Path)
+    parser.add_argument("--fixed-executor", default="E2_transport_chain")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.size < len(ISLAND_NAMES):
+        parser.error(f"--size must be at least {len(ISLAND_NAMES)}")
+
+    manager = IslandPopulationManager(fixed_executor=args.fixed_executor)
+    rows = manager.initial_population(
+        args.size,
+        seed=args.seed,
+        source_rows=read_rows(args.source_labels),
+    )
+    payload = {
+        "kind": "unified_v2_island_population",
+        "policy_schema_version": SCHEMA_VERSION,
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "seed": args.seed,
+        "size": len(rows),
+        "fixed_executor": args.fixed_executor,
+        "islands": list(ISLAND_NAMES),
+        "island_counts": {
+            island: sum(row["island_id"] == island for row in rows)
+            for island in ISLAND_NAMES
+        },
+        "source_labels": str(args.source_labels.resolve()) if args.source_labels else None,
+        "rows": rows,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(json.dumps({
+        "output": str(args.output.resolve()),
+        "size": len(rows),
+        "fixed_executor": args.fixed_executor,
+        "island_counts": payload["island_counts"],
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
+

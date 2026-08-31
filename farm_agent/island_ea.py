@@ -1,0 +1,325 @@
+"""Island-model evolutionary search for the unified V2 policy genome.
+
+The islands are a search topology, not four competing submission agents.  All
+islands use the same genome schema and periodically exchange complete genomes.
+Keeping the island id in every population row makes the source of a candidate
+auditable without allowing one island to silently mutate another island's
+genes.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import asdict
+import random
+from typing import Any, Iterable
+
+from .unified_genome_v2 import (
+    PRODUCTS,
+    UnifiedPolicyGenomeV2,
+    mutate_unified_genome_v2,
+    migrate_v1_genome_to_v2,
+    random_unified_genome_v2,
+    repair_unified_genome_v2,
+    unified_genome_v2_from_dict,
+)
+
+
+ISLAND_NAMES = (
+    "transfer",
+    "livestock",
+    "crop_market",
+    "exploration",
+)
+
+
+def _quota(size: int) -> dict[str, int]:
+    if size < len(ISLAND_NAMES):
+        raise ValueError("population size must be at least four")
+    base, remainder = divmod(size, len(ISLAND_NAMES))
+    return {
+        name: base + (index < remainder)
+        for index, name in enumerate(ISLAND_NAMES)
+    }
+
+
+def _with_executor(
+    genome: UnifiedPolicyGenomeV2, fixed_executor: str,
+) -> UnifiedPolicyGenomeV2:
+    values = asdict(genome)
+    values["executor_profile"] = fixed_executor
+    return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
+
+
+def _set_values(
+    genome: UnifiedPolicyGenomeV2,
+    fixed_executor: str,
+    **updates: Any,
+) -> UnifiedPolicyGenomeV2:
+    values = asdict(genome)
+    values.update(updates)
+    values["executor_profile"] = fixed_executor
+    return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
+
+
+def _livestock_seed(rng: random.Random, fixed_executor: str) -> UnifiedPolicyGenomeV2:
+    genome = random_unified_genome_v2(rng)
+    return _set_values(
+        genome,
+        fixed_executor,
+        wheat_plots=rng.randint(10, 28),
+        strawberry_plots=rng.randint(4, 18),
+        target_geese=rng.randint(0, 2),
+        target_cows=rng.randint(4, 10),
+        target_sheep=rng.randint(2, 6),
+        animal_purchase_start_day=rng.randint(2, 8),
+        animal_purchase_last_day=rng.randint(11, 18),
+        animal_max_daily_purchase=rng.randint(1, 3),
+        feed_reserve_days=rng.randint(2, 5),
+        operating_cash_reserve=rng.randrange(1_000, 3_001, 250),
+    )
+
+
+def _crop_market_seed(rng: random.Random, fixed_executor: str) -> UnifiedPolicyGenomeV2:
+    genome = random_unified_genome_v2(rng)
+    return _set_values(
+        genome,
+        fixed_executor,
+        wheat_plots=rng.randint(8, 24),
+        tomato_plots=rng.randint(2, 12),
+        strawberry_plots=rng.randint(8, 22),
+        melon_plots=rng.randint(2, 12),
+        crop_stop_day=rng.randint(18, 25),
+        liquidate_day=rng.randint(24, 29),
+        strawberry_minimum_price_ratio=round(rng.uniform(0.75, 1.30), 2),
+        melon_minimum_price_ratio=round(rng.uniform(0.70, 1.25), 2),
+        shed_pressure_limit=rng.randint(60, 120),
+    )
+
+
+def _negative_or_random(rng: random.Random, fixed_executor: str) -> UnifiedPolicyGenomeV2:
+    return _with_executor(random_unified_genome_v2(rng), fixed_executor)
+
+
+def _source_genomes(source_rows: Iterable[dict[str, Any]]) -> list[UnifiedPolicyGenomeV2]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in source_rows:
+        if "genome" in row:
+            grouped[str(row.get("genome_id", len(grouped)))].append(row)
+
+    def score(rows: list[dict[str, Any]]) -> float:
+        values = []
+        for row in rows:
+            value = row.get("final_score", row.get("score_difference", row.get("score", 0.0)))
+            values.append(float(value))
+        return sum(values) / len(values) if values else float("-inf")
+
+    ranked = sorted(grouped.values(), key=score, reverse=True)
+    genomes: list[UnifiedPolicyGenomeV2] = []
+    for rows in ranked:
+        try:
+            values = rows[0]["genome"]
+            try:
+                genomes.append(unified_genome_v2_from_dict(values))
+            except ValueError:
+                # Historical V1 labels are still valid transfer sources; map
+                # them explicitly instead of silently dropping the source arm.
+                genomes.append(migrate_v1_genome_to_v2(values))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return genomes
+
+
+class IslandPopulationManager:
+    """Create and evolve one population partitioned into four islands."""
+
+    def __init__(self, *, fixed_executor: str = "E2_transport_chain") -> None:
+        self.fixed_executor = fixed_executor
+
+    def initial_population(
+        self,
+        size: int,
+        *,
+        seed: int,
+        source_rows: Iterable[dict[str, Any]] = (),
+    ) -> list[dict[str, Any]]:
+        quotas = _quota(size)
+        rng = random.Random(seed)
+        sources = [
+            _with_executor(genome, self.fixed_executor)
+            for genome in _source_genomes(source_rows)
+        ]
+        rows: list[dict[str, Any]] = []
+        seen: set[UnifiedPolicyGenomeV2] = set()
+
+        def add(genome: UnifiedPolicyGenomeV2, island: str, source_arm: str) -> None:
+            genome = _with_executor(genome, self.fixed_executor)
+            if genome in seen:
+                return
+            seen.add(genome)
+            rows.append({
+                "genome_id": len(rows),
+                "island_id": island,
+                "source_arm": source_arm,
+                "generation": 0,
+                "genome": asdict(genome),
+            })
+
+        for island in ISLAND_NAMES:
+            target = quotas[island]
+            if island == "transfer" and sources:
+                for index in range(target):
+                    base = sources[index % len(sources)]
+                    candidate = base if index < min(target, len(sources)) else mutate_unified_genome_v2(base, rng, 0.16)
+                    add(candidate, island, "island_transfer")
+            while sum(row["island_id"] == island for row in rows) < target:
+                if island == "livestock":
+                    candidate = _livestock_seed(rng, self.fixed_executor)
+                    arm = "island_livestock"
+                elif island == "crop_market":
+                    candidate = _crop_market_seed(rng, self.fixed_executor)
+                    arm = "island_crop_market"
+                elif island == "transfer" and sources:
+                    candidate = mutate_unified_genome_v2(rng.choice(sources), rng, 0.28)
+                    arm = "island_transfer_mutation"
+                else:
+                    candidate = _negative_or_random(rng, self.fixed_executor)
+                    arm = "island_random_exploration"
+                add(candidate, island, arm)
+                if len(rows) > size * 3:
+                    raise RuntimeError("could not build a unique island population")
+        return rows
+
+    def next_population(
+        self,
+        labels: Iterable[dict[str, Any]],
+        *,
+        size: int,
+        seed: int,
+        generation: int,
+        surrogate: dict[str, Any] | None = None,
+        migration_count: int = 1,
+    ) -> list[dict[str, Any]]:
+        """Make one island-local generation and migrate complete genomes.
+
+        ``surrogate`` is optional so the first empirical generation can retain
+        diversity.  When supplied, it ranks each island's empirical elites by
+        the model but still reserves random and migration slots.
+        """
+        from .unified_surrogate_v2 import predict
+
+        rng = random.Random(seed)
+        grouped: dict[str, dict[int, list[dict[str, Any]]]] = {
+            island: defaultdict(list) for island in ISLAND_NAMES
+        }
+        for row in labels:
+            island = str(row.get("island_id", ""))
+            if island not in grouped:
+                island = self._infer_island(row)
+            try:
+                grouped[island][int(row["genome_id"])].append(row)
+            except (KeyError, TypeError, ValueError):
+                continue
+
+        def empirical_score(rows: list[dict[str, Any]]) -> float:
+            values = [
+                float(row.get("final_score", row.get("score_difference", row.get("score", 0.0))))
+                for row in rows
+            ]
+            return sum(values) / len(values) if values else float("-inf")
+
+        def ranked_genomes(island: str) -> list[UnifiedPolicyGenomeV2]:
+            candidates: list[tuple[float, UnifiedPolicyGenomeV2]] = []
+            for rows in grouped[island].values():
+                try:
+                    genome = unified_genome_v2_from_dict(rows[0]["genome"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                score = empirical_score(rows)
+                if surrogate:
+                    score = float(surrogate_score(surrogate, genome, score, predict))
+                candidates.append((score, genome))
+            candidates.sort(key=lambda pair: pair[0], reverse=True)
+            return [genome for _, genome in candidates]
+
+        quotas = _quota(size)
+        elites = {island: ranked_genomes(island) for island in ISLAND_NAMES}
+        global_elites = [genome for island in ISLAND_NAMES for genome in elites[island][:2]]
+        rows: list[dict[str, Any]] = []
+        # A genome may legitimately exist on two islands after migration;
+        # uniqueness is enforced within each island, not globally.
+        seen: set[tuple[str, UnifiedPolicyGenomeV2]] = set()
+
+        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> None:
+            genome = _with_executor(genome, self.fixed_executor)
+            key = (island, genome)
+            if key in seen or len(rows) >= size:
+                return
+            seen.add(key)
+            rows.append({
+                "genome_id": len(rows),
+                "island_id": island,
+                "source_arm": arm,
+                "generation": generation,
+                "genome": asdict(genome),
+            })
+
+        # Preserve local elites, then perform island-local variation.
+        for island in ISLAND_NAMES:
+            local = elites[island]
+            # Reserve slots before local variation so migration is a real
+            # population operation rather than a label attached to a
+            # duplicate genome that gets removed by the uniqueness guard.
+            target = max(1, quotas[island] - migration_count)
+            for genome in local[:max(1, min(3, target))]:
+                add(genome, island, "island_elite")
+            while sum(row["island_id"] == island for row in rows) < target:
+                parent = rng.choice(local) if local else _negative_or_random(rng, self.fixed_executor)
+                arm = rng.choices(
+                    ("local_mutation", "local_random", "boundary_stress"),
+                    weights=(65, 25, 10),
+                )[0]
+                if arm == "local_mutation":
+                    candidate = mutate_unified_genome_v2(parent, rng, rng.choice((0.06, 0.12, 0.20)))
+                elif arm == "boundary_stress":
+                    candidate = mutate_unified_genome_v2(parent, rng, 0.35)
+                else:
+                    candidate = random_unified_genome_v2(rng)
+                add(candidate, island, f"island_{arm}")
+
+        # Ring migration exchanges complete genomes, never individual fields.
+        if global_elites and migration_count > 0:
+            for index, island in enumerate(ISLAND_NAMES):
+                source = global_elites[(index + 1) % len(global_elites)]
+                add(source, island, "island_migration_complete_genome")
+        while len(rows) < size:
+            add(random_unified_genome_v2(rng), ISLAND_NAMES[len(rows) % len(ISLAND_NAMES)], "island_fill_random")
+        return rows
+
+    @staticmethod
+    def _infer_island(row: dict[str, Any]) -> str:
+        arm = str(row.get("source_arm", ""))
+        if "livestock" in arm:
+            return "livestock"
+        if "market" in arm or "crop" in arm:
+            return "crop_market"
+        if "transfer" in arm or "elite" in arm:
+            return "transfer"
+        return "exploration"
+
+
+def surrogate_score(
+    model: dict[str, Any],
+    genome: UnifiedPolicyGenomeV2,
+    empirical: float,
+    predict_fn,
+) -> float:
+    """Return a guarded surrogate score, falling back to empirical evidence."""
+    try:
+        values = asdict(genome)
+        margin = predict_fn(model["regression"], values)
+        win = predict_fn(model["classifier"], values)
+        rank = predict_fn(model["ranker"], values)
+        return float(margin) + 10_000.0 * (float(win) - 0.5) + 100.0 * float(rank)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return empirical

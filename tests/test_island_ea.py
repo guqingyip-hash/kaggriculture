@@ -1,0 +1,56 @@
+"""Tests for island topology, complete-genome migration and fixed E."""
+
+import unittest
+from dataclasses import asdict
+
+from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
+from farm_agent.unified_genome_v2 import unified_genome_v2_from_dict
+
+
+class IslandEATests(unittest.TestCase):
+    def test_initial_population_has_four_islands_and_fixed_executor(self):
+        manager = IslandPopulationManager(fixed_executor="E2_transport_chain")
+        rows = manager.initial_population(20, seed=123)
+
+        self.assertEqual(len(rows), 20)
+        self.assertEqual({row["island_id"] for row in rows}, set(ISLAND_NAMES))
+        self.assertEqual(
+            {row["genome"]["executor_profile"] for row in rows},
+            {"E2_transport_chain"},
+        )
+        self.assertEqual([row["genome_id"] for row in rows], list(range(20)))
+        for row in rows:
+            unified_genome_v2_from_dict(row["genome"])
+
+    def test_next_population_keeps_island_quotas_and_complete_genomes(self):
+        manager = IslandPopulationManager(fixed_executor="E2_transport_chain")
+        initial = manager.initial_population(20, seed=123)
+        labels = []
+        for row in initial:
+            labels.append({
+                **row,
+                "final_score": 1_000 + row["genome_id"],
+                "score_difference": 1_000 + row["genome_id"],
+            })
+        next_rows = manager.next_population(
+            labels, size=20, seed=456, generation=1, migration_count=1,
+        )
+
+        self.assertEqual(len(next_rows), 20)
+        self.assertEqual({row["island_id"] for row in next_rows}, set(ISLAND_NAMES))
+        self.assertEqual(
+            {row["genome"]["executor_profile"] for row in next_rows},
+            {"E2_transport_chain"},
+        )
+        self.assertTrue(any(
+            row["source_arm"] == "island_migration_complete_genome"
+            for row in next_rows
+        ))
+        for row in next_rows:
+            genome = unified_genome_v2_from_dict(row["genome"])
+            self.assertEqual(asdict(genome), row["genome"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+

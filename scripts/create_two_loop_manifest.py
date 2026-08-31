@@ -24,10 +24,16 @@ def main() -> None:
     parser.add_argument("--start-seed", type=int, default=63000)
     parser.add_argument("--opponents", nargs="+", default=["pass", "random"])
     parser.add_argument("--dual-seat", action="store_true")
+    parser.add_argument(
+        "--workers", type=int, default=8,
+        help="rollout worker processes used by the V2 collector",
+    )
     parser.add_argument("--source-v1-labels", type=Path)
     args = parser.parse_args()
     if args.seeds < 2:
         parser.error("at least two seeds are required")
+    if args.workers < 1:
+        parser.error("workers must be positive")
     manifest = CycleManifest(
         cycle_id=args.cycle_id,
         outer_iteration=0,
@@ -43,6 +49,7 @@ def main() -> None:
         ),
         parameters={
             "source_v1_labels": str(args.source_v1_labels.resolve()) if args.source_v1_labels else None,
+            "rollout_workers": args.workers,
         },
     )
     output = args.output_dir / "cycle_manifest.json"

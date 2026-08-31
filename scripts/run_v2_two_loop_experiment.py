@@ -50,9 +50,26 @@ def _opponents(manifest: CycleManifest) -> list[str]:
 def _force_executor(population: Path, executor_id: str) -> None:
     """Make the fixed-E macro domain explicit in every candidate row."""
     payload = json.loads(population.read_text(encoding="utf-8"))
+    changed = False
     for row in payload.get("rows", []):
-        row["genome"]["executor_profile"] = executor_id
-    population.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        if row["genome"].get("executor_profile") != executor_id:
+            row["genome"]["executor_profile"] = executor_id
+            changed = True
+    if payload.get("fixed_executor") != executor_id:
+        payload["fixed_executor"] = executor_id
+        changed = True
+    if changed:
+        population.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def _assert_fixed_executor(population: Path, executor_id: str) -> None:
+    """Fail before collection if a macro population is not causally clean."""
+    payload = json.loads(population.read_text(encoding="utf-8"))
+    profiles = sorted({str(row["genome"].get("executor_profile")) for row in payload.get("rows", [])})
+    if profiles != [executor_id]:
+        raise ValueError(
+            f"macro population is not fixed to {executor_id}; found profiles={profiles}"
+        )
 
 
 def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> RoundResult:
@@ -62,6 +79,9 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
     start_seed = min(manifest.seeds)
     seed_count = len(manifest.seeds)
     opponents = _opponents(manifest)
+    rollout_workers = int(parameters.get("rollout_workers", 8))
+    if rollout_workers < 1:
+        raise ValueError("parameters.rollout_workers must be positive")
 
     if round_name == "macro_r1":
         population = out / "macro_r1_population.json"
@@ -70,11 +90,15 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         source = Path(parameters["source_v1_labels"]) if parameters.get("source_v1_labels") else None
         if not population.exists():
             if source and source.exists():
-                _run("scripts/build_unified_v2_long_population.py", "--v1-labels", str(source), "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--output", str(population))
+                _run("scripts/build_island_population.py", "--source-labels", str(source), "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
             else:
-                _run("scripts/generate_unified_v2_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--output", str(population))
-            _force_executor(population, manifest.fixed_executor_id)
-        collect = ["scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *opponents, "--seeds", str(seed_count), "--start-seed", str(start_seed), "--output", str(labels), "--resume"]
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+        # Always repair and then assert.  A previous failed build may have
+        # left a population file behind before the old code reached its
+        # force-executor step.
+        _force_executor(population, manifest.fixed_executor_id)
+        _assert_fixed_executor(population, manifest.fixed_executor_id)
+        collect = ["scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *opponents, "--seeds", str(seed_count), "--start-seed", str(start_seed), "--output", str(labels), "--resume", "--workers", str(rollout_workers)]
         if len(manifest.seats) == 1:
             collect.append("--single-balanced-seat")
         _run(*collect)
@@ -87,8 +111,9 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         population = out / "macro_r2_population.json"
         labels_r2 = out / "macro_r2_labels.jsonl"
         surrogate_r2 = out / "macro_r2_surrogate.json"
-        _run("scripts/evolve_unified_v2_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--output", str(population))
-        collect = ["scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *opponents, "--seeds", str(seed_count), "--start-seed", str(start_seed), "--output", str(labels_r2), "--resume"]
+        _run("scripts/evolve_island_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--generation", "1", "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+        _assert_fixed_executor(population, manifest.fixed_executor_id)
+        collect = ["scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *opponents, "--seeds", str(seed_count), "--start-seed", str(start_seed), "--output", str(labels_r2), "--resume", "--workers", str(rollout_workers)]
         if len(manifest.seats) == 1:
             collect.append("--single-balanced-seat")
         _run(*collect)
