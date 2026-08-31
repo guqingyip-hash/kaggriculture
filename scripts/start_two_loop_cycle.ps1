@@ -26,7 +26,10 @@ if ($running) {
         "--runner",
         "scripts.run_v2_two_loop_experiment:run_round"
     )
-    if ($ReviewLlm) { $arguments += "--review-llm" }
+    $llmConfigured = [bool]$env:RESEARCH_LLM_BASE_URL -and
+        [bool]$env:RESEARCH_LLM_API_KEY -and
+        [bool]$env:RESEARCH_LLM_MODEL
+    if ($ReviewLlm -or $llmConfigured) { $arguments += "--review-llm" }
     Start-Process -FilePath $pythonPath -ArgumentList $arguments -WorkingDirectory $projectRoot `
         -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDirectory "$safeName.out.log") `
         -RedirectStandardError (Join-Path $logDirectory "$safeName.err.log")

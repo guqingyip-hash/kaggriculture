@@ -319,6 +319,7 @@ It must never silently continue with guessed data.
 | control-plane four-round orchestrator and checkpoint/resume | implemented in `farm_agent/dual_loop_orchestrator.py` |
 | checkpointed CLI and structured Review Agent handoff | implemented in `scripts/run_two_loop_cycle.py` |
 | concrete Macro/Execution four-round runner adapters | implemented and smoke-validated |
+| automatic LLM Review enablement when provider variables are configured | implemented in `scripts/start_two_loop_cycle.ps1` |
 
 ## 12. Concrete delivery order
 
@@ -331,7 +332,7 @@ M1  Define `CycleManifest` and `CycleState` schemas.                    [done]
 M2  Consolidate Macro R1/R2 generation, label ingestion and ensemble training. [done for V2]
 M3  Consolidate Execution R1/R2 generation, traces and ensemble training. [done for V2]
 M4  Implement `TwoLoopResearchOrchestrator` with checkpoint/resume.     [done]
-M5  Connect Source/Change/Review agents through bounded manifests. [next]
+M5  Connect Source/Change/Review agents through bounded manifests. [next; Review is connected, Source/Change remain next]
 M6  Add promotion reports, 120k alert hand-off and an operator dashboard.
 ```
 
