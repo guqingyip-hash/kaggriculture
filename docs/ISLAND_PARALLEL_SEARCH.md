@@ -75,3 +75,46 @@ Example clean population and 8-worker collector commands:
   --resume
 ```
 
+## Repeated autonomous outer loop
+
+`scripts/run_island_autonomous_loop.py` wraps the four-round cycle in a
+checkpointed outer loop. After cycle `N` completes, its real
+`macro_r2_labels.jsonl` becomes the source bank for the next cycle's
+`transfer` island. The other three islands continue independent exploration,
+and every macro rollout still uses the configured eight worker processes.
+
+The loop is resumable through `autonomous_state.json`. It pauses on a
+non-continue review, an exception, or a zero-error score at the configured
+120k discovery threshold. A pause is not silently overridden by an LLM.
+
+Start a small local smoke without an API:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_island_autonomous_loop.py `
+  --output-dir runs\autonomous_smoke `
+  --loop-id autonomous-smoke `
+  --max-cycles 2 `
+  --macro-r1 8 --macro-r2 8 `
+  --execution-r1 4 --execution-r2 4 `
+  --seeds 2 --start-seed 70600 `
+  --opponents pass random --workers 8
+```
+
+Once the provider variables are configured, add `--review-llm`:
+
+```powershell
+$env:RESEARCH_LLM_BASE_URL = "https://provider.example/v1"
+$env:RESEARCH_LLM_API_KEY = "<set locally; never commit>"
+$env:RESEARCH_LLM_MODEL = "model-name"
+.\.venv\Scripts\python.exe scripts\run_island_autonomous_loop.py `
+  --output-dir runs\autonomous_v1 `
+  --max-cycles 3 --macro-r1 1000 --macro-r2 500 `
+  --execution-r1 50 --execution-r2 50 `
+  --seeds 2 --start-seed 70700 `
+  --opponents pass random --workers 8 --review-llm
+```
+
+The API key is used only for the final bounded Review Agent. The LLM cannot
+write code, skip a round, promote a surrogate-only result, or disable the
+120k stop gate. A later cycle uses real labels from the previous cycle; it
+does not copy arbitrary external code or action tables.
