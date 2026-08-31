@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 from farm_agent.execution_genome import EXECUTION_SCHEMA_VERSION
 from farm_agent.research_domain import ResearchDomainKey, file_sha256
+from farm_agent.strategy_compiler import COMPILER_VERSION
 
 
 PROFILES = (
@@ -107,7 +108,7 @@ def main() -> None:
     domains = {
         profile: asdict(ResearchDomainKey(
             genome_schema="unified_v2",
-            strategy_compiler_version="compiler_v1",
+            strategy_compiler_version=COMPILER_VERSION,
             execution_schema=("execution_v1" if profile == "E2_transport_chain" else EXECUTION_SCHEMA_VERSION),
             executor_profile=profile,
             objective_version="own_cash_v1",

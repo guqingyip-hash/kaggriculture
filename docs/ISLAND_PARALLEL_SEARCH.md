@@ -118,3 +118,31 @@ The API key is used only for the final bounded Review Agent. The LLM cannot
 write code, skip a round, promote a surrogate-only result, or disable the
 120k stop gate. A later cycle uses real labels from the previous cycle; it
 does not copy arbitrary external code or action tables.
+
+## Phase-controller strategy language
+
+The V2 genome now has a state-gated phase controller with seven optional
+genes. A zero value preserves historical-label compatibility; a positive value
+activates the corresponding control in the compiled route.
+
+| Gene | Real action-level effect |
+| --- | --- |
+| `cash_to_hire_threshold` | raises the cash floor before daily hiring |
+| `cash_to_land_threshold` | raises the cash floor retained after land purchase |
+| `livestock_expansion_condition` | raises the cash floor retained after animal purchases |
+| `market_hold_condition` | raises selling price thresholds before liquidation |
+| `town_demand_switch_threshold` | enables profit-ranked crop purchasing when Town demand crosses the threshold |
+| `endgame_horizon` | starts recovery/liquidation this many days before day 30 |
+| `workload_per_hand_limit` | enables workload-based hiring with this capacity assumption |
+
+The controller transitions monotonically:
+
+```text
+bootstrap -> capital setup -> compound production -> recovery/liquidation
+```
+
+It can delay capital setup until the configured opening day and reserve are
+both satisfied, but it never falls back to bootstrap after a capital phase has
+already been committed. Macro labels record
+`strategy_compiler_version=compiler_v2_phase_controller`; they must not be
+aggregated with legacy direct-policy labels.

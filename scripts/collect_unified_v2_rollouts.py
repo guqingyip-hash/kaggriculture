@@ -13,11 +13,12 @@ from kaggle_environments import make
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from farm_agent.controller import agent_with_policy
+from farm_agent.compiled_agent import compiled_strategy_agent
 from farm_agent.dataset import partition_axes, stable_partition
 from farm_agent.execution_profiles import get_execution_profile
+from farm_agent.strategy_compiler import COMPILER_VERSION, compile_strategy
 from farm_agent.unified_genome_v2 import (
-    SCHEMA_VERSION, unified_genome_v2_from_dict, unified_policy_v2,
+    SCHEMA_VERSION, unified_genome_v2_from_dict,
 )
 from scripts.evaluate import RUNS_DIR, resolve_opponents
 
@@ -37,11 +38,9 @@ def run_episode(task: tuple[dict[str, Any], str, str, int, int]) -> dict[str, An
     row, opponent_name, opponent_spec, seed, seat = task
     genome_id = int(row["genome_id"])
     genome = unified_genome_v2_from_dict(row["genome"])
-    policy = unified_policy_v2(genome)
     executor = get_execution_profile(genome.executor_profile)
-
-    def candidate(obs: dict[str, Any]) -> dict[str, list[Any]]:
-        return agent_with_policy(obs, policy, executor)
+    strategy = compile_strategy(genome, executor_id=genome.executor_profile)
+    candidate = compiled_strategy_agent(strategy, executor_override=executor)
 
     episode_id = f"v2_g{genome_id}__{opponent_name}__s{seed}__seat{seat}"
     env = make(
@@ -61,6 +60,7 @@ def run_episode(task: tuple[dict[str, Any], str, str, int, int]) -> dict[str, An
     return {
         "episode_id": episode_id,
         "policy_schema_version": SCHEMA_VERSION,
+        "strategy_compiler_version": COMPILER_VERSION,
         "executor_id": executor.profile_id,
         "executor_version": executor.version,
         "genome_id": genome_id,

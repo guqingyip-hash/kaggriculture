@@ -25,7 +25,11 @@ def compiled_strategy_agent(
         state = AgentState.from_observation(obs)
         memory = memory_for_player(state.player)
         memory.observe(obs)
-        stage = strategy.decide(state)
+        stage = strategy.decide(
+            state,
+            prior_stage_index=memory.compiled_phase_index,
+        )
+        memory.compiled_phase_index = strategy.phase_index(stage)
         memory.execution_trace = execution_trace
         memory.compiled_stage_name = stage.name
         action = act_with_policy(obs, state, stage.policy, executor)

@@ -19,6 +19,9 @@ def main() -> None:
     records = [json.loads(line) for line in args.labels.read_text(encoding="utf-8").splitlines() if line.strip()]
     if not records or any(row.get("policy_schema_version") != "unified_v2" for row in records):
         raise ValueError("labels must be homogeneous unified_v2 rows")
+    compiler_versions = {str(row.get("strategy_compiler_version", "legacy_direct_policy")) for row in records}
+    if len(compiler_versions) != 1:
+        raise ValueError("refusing to aggregate labels from different strategy compiler versions")
     if any(int(row.get("agent_error_turns", 0)) for row in records):
         raise ValueError("refusing to aggregate labels with Agent errors")
     grouped: dict[str, list[dict]] = defaultdict(list)
@@ -49,6 +52,7 @@ def main() -> None:
     result = {
         "dataset_schema_version": "compiled_v2_own_score_aggregate_v1",
         "label_semantics": "unified V2 real-environment terminal score",
+        "strategy_compiler_version": compiler_versions.pop(),
         "rollout_count": len(records),
         "genome_count": len(rows),
         "minimum_seeds_per_genome": args.minimum_seeds,

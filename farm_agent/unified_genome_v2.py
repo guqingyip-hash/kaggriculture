@@ -72,6 +72,16 @@ class UnifiedPolicyGenomeV2:
     transport_priority_from_day: int
     productive_hours_per_unit: int
     persistent_task_bonus: float
+    # Phase-controller genes.  Zero is the compatibility default for labels
+    # generated before the controller existed; positive values activate a
+    # state-gated rule in the compiled route.
+    cash_to_hire_threshold: int = 0
+    cash_to_land_threshold: int = 0
+    livestock_expansion_condition: int = 0
+    market_hold_condition: float = 0.0
+    town_demand_switch_threshold: int = 0
+    endgame_horizon: int = 0
+    workload_per_hand_limit: int = 0
 
 
 BASELINE_UNIFIED_GENOME_V2 = UnifiedPolicyGenomeV2(
@@ -127,6 +137,13 @@ def repair_unified_genome_v2(genome: UnifiedPolicyGenomeV2) -> UnifiedPolicyGeno
         "transport_priority_from_day": int(_clamp(values["transport_priority_from_day"], 0, 29)),
         "productive_hours_per_unit": int(_clamp(values["productive_hours_per_unit"], 4, 48)),
         "persistent_task_bonus": round(float(_clamp(values["persistent_task_bonus"], 0.0, 200.0)), 1),
+        "cash_to_hire_threshold": int(_clamp(values["cash_to_hire_threshold"], 0, 6000)),
+        "cash_to_land_threshold": int(_clamp(values["cash_to_land_threshold"], 0, 6000)),
+        "livestock_expansion_condition": int(_clamp(values["livestock_expansion_condition"], 0, 6000)),
+        "market_hold_condition": round(float(_clamp(values["market_hold_condition"], 0.0, 1.5)), 2),
+        "town_demand_switch_threshold": int(_clamp(values["town_demand_switch_threshold"], 0, 30)),
+        "endgame_horizon": int(_clamp(values["endgame_horizon"], 0, 10)),
+        "workload_per_hand_limit": int(_clamp(values["workload_per_hand_limit"], 0, 48)),
     })
     for product in PRODUCTS:
         key = f"{product.lower()}_minimum_price_ratio"
@@ -216,6 +233,13 @@ def random_unified_genome_v2(rng: random.Random) -> UnifiedPolicyGenomeV2:
         "fertilizer_maximum_buy_price": rng.randint(40, 220), "executor_profile": rng.choice(tuple(EXECUTION_PROFILES)),
         "transport_priority_from_day": rng.randint(10, 25), "productive_hours_per_unit": rng.randint(10, 32),
         "persistent_task_bonus": rng.uniform(0.0, 100.0),
+        "cash_to_hire_threshold": rng.choice((0, rng.randrange(500, 3001, 250))),
+        "cash_to_land_threshold": rng.choice((0, rng.randrange(1_000, 4_001, 250))),
+        "livestock_expansion_condition": rng.choice((0, rng.randrange(500, 3_501, 250))),
+        "market_hold_condition": rng.choice((0.0, round(rng.uniform(0.65, 1.30), 2))),
+        "town_demand_switch_threshold": rng.choice((0, rng.randint(7, 24))),
+        "endgame_horizon": rng.choice((0, rng.randint(2, 8))),
+        "workload_per_hand_limit": rng.choice((0, rng.randint(8, 36))),
     })
     for product in PRODUCTS:
         values[f"{product.lower()}_minimum_price_ratio"] = round(rng.uniform(0.0, 1.3), 2)
@@ -244,6 +268,10 @@ def mutate_unified_genome_v2(
         "shed_pressure_limit": 10, "fertilizer_max_stock": 1,
         "fertilizer_maximum_buy_price": 20, "transport_priority_from_day": 1,
         "productive_hours_per_unit": 2, "persistent_task_bonus": 10.0,
+        "cash_to_hire_threshold": 250, "cash_to_land_threshold": 250,
+        "livestock_expansion_condition": 250, "market_hold_condition": 0.1,
+        "town_demand_switch_threshold": 2, "endgame_horizon": 1,
+        "workload_per_hand_limit": 2,
         **{f"{product.lower()}_minimum_price_ratio": 0.1 for product in PRODUCTS},
     }
     for name, step in steps.items():
@@ -298,6 +326,11 @@ def genome_dict_v2(genome: UnifiedPolicyGenomeV2) -> dict[str, int | float | boo
 
 def unified_genome_v2_from_dict(values: dict[str, object]) -> UnifiedPolicyGenomeV2:
     expected = {field.name for field in fields(UnifiedPolicyGenomeV2)}
-    if set(values) != expected:
+    if not set(values) <= expected:
         raise ValueError("unified V2 genome schema mismatch")
-    return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
+    # Old V2 label banks intentionally remain usable as transfer sources. New
+    # phase genes receive zero/compatibility defaults rather than pretending
+    # that an absent historical field had a measured value.
+    merged = asdict(BASELINE_UNIFIED_GENOME_V2)
+    merged.update(values)
+    return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**merged))

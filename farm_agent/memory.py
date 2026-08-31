@@ -110,6 +110,11 @@ class EpisodeMemory:
     # Optional analysis collector. It is never consulted by policy or planner.
     execution_trace: Any | None = None
     compiled_stage_name: str = "unknown"
+    # A compiled route may delay investment until its cash gate opens.  Keep
+    # the committed phase index in episode memory so a short-lived cash dip
+    # cannot make the route jump back to bootstrap and abandon an investment
+    # chain halfway through.
+    compiled_phase_index: int = 0
     task_queue: PersistentTaskQueue = field(default_factory=PersistentTaskQueue)
 
     def reset(self) -> None:
@@ -138,6 +143,7 @@ class EpisodeMemory:
         self.animal_purchases_today.clear()
         self.execution_trace = None
         self.compiled_stage_name = "unknown"
+        self.compiled_phase_index = 0
         self.task_queue.clear()
 
     def confirm_strategy(
