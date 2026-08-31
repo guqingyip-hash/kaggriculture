@@ -24,9 +24,25 @@ def _top_v1_genomes(labels: Path, count: int) -> list[dict[str, object]]:
         if line.strip():
             row = json.loads(line)
             grouped[int(row["genome_id"])].append(row)
+    def row_score(row: dict) -> float:
+        """Use the label's declared own-score field, with legacy fallback.
+
+        Older competitive labels contain ``score_difference`` while the
+        compiled own-score corpus intentionally contains only ``final_score``.
+        Both are valid source corpora, but silently assuming one schema makes
+        the V1 -> V2 migration fail before an experiment can start.
+        """
+        if "score_difference" in row:
+            return float(row["score_difference"])
+        if "final_score" in row:
+            return float(row["final_score"])
+        if "score" in row:
+            return float(row["score"])
+        raise KeyError("label has no score_difference, final_score, or score field")
+
     ranked = sorted(
         grouped.values(),
-        key=lambda rows: sum(float(row["score_difference"]) for row in rows) / len(rows),
+        key=lambda rows: sum(row_score(row) for row in rows) / len(rows),
         reverse=True,
     )
     return [rows[0]["genome"] for rows in ranked[:count]]
