@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from farm_agent.llm_handoff import audit_completed_loop
+from farm_agent.llm_genome_patch import apply_llm_genome_patch, patch_contract
 from farm_agent.research_agents import OpenAICompatibleJsonModel
 
 
@@ -58,6 +59,8 @@ def _review_payload(audit: dict[str, Any]) -> dict[str, Any]:
         "audit_checks": audit["checks"],
         "compiler_versions": audit["compiler_versions"],
         "rounds": audit["rounds"],
+        "incumbent": audit["incumbent"],
+        "genome_patch_contract": patch_contract(),
         "instruction": (
             "Choose one falsifiable next high-level hypothesis and specify the matched control panel. "
             "You may recommend bounded genome or execution-plugin experiments, but may not claim a policy is promoted "
@@ -66,7 +69,7 @@ def _review_payload(audit: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _call_review(config: dict[str, str], audit: dict[str, Any]) -> dict[str, Any]:
+def _call_review(config: dict[str, str], audit: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     model = OpenAICompatibleJsonModel(
         base_url=config["RESEARCH_LLM_BASE_URL"],
         api_key=config["RESEARCH_LLM_API_KEY"],
@@ -77,8 +80,11 @@ def _call_review(config: dict[str, str], audit: dict[str, Any]) -> dict[str, Any
             "You are the mandatory post-cycle ReviewAgent for an evolutionary optimization experiment. "
             "Use only supplied real-rollout evidence. Return JSON containing `review` with: "
             "decision (continue, pause, or stop), primary_bottleneck (macro, execution, interaction, insufficient_evidence, or none), "
-            "next_high_level_hypothesis, required_controls, evidence_summary, next_source_questions, and reason. "
-            "Do not propose direct code edits or promote a surrogate-only candidate."
+            "next_high_level_hypothesis, required_controls, evidence_summary, next_source_questions, and reason; plus "
+            "an optional genome_patch object with a changes object. The supplied genome_patch_contract is absolute: do not "
+            "use forbidden fields, do not exceed the listed per-field step bounds, and change at most the allowed count. "
+            "If evidence does not justify a macro change, return genome_patch with an empty changes object. Do not propose "
+            "direct code edits or promote a surrogate-only candidate."
         ),
         task="Audit the completed three-cycle phase-controller experiment and define the next bounded experiment.",
         payload=_review_payload(audit),
@@ -88,7 +94,21 @@ def _call_review(config: dict[str, str], audit: dict[str, Any]) -> dict[str, Any
     missing = [key for key in required if not str(review.get(key, "")).strip()]
     if missing:
         raise ValueError("LLM review missing fields: " + ", ".join(missing))
-    return review
+    patch = result.get("genome_patch", {})
+    changes = patch.get("changes", {}) if isinstance(patch, dict) else {}
+    if not changes:
+        return review, None
+    incumbent = audit.get("incumbent")
+    if not isinstance(incumbent, dict) or not isinstance(incumbent.get("genome"), dict):
+        raise ValueError("LLM proposed a genome patch but no real incumbent is available")
+    _, applied_patch = apply_llm_genome_patch(incumbent["genome"], changes)
+    return review, {
+        **applied_patch,
+        "base_genome_id": incumbent.get("genome_id"),
+        "base_score": incumbent.get("score"),
+        "llm_hypothesis": str(patch.get("hypothesis", "")),
+        "required_controls": patch.get("required_controls", []),
+    }
 
 
 def main() -> int:
@@ -131,7 +151,7 @@ def main() -> int:
 
         _write_json(output_path, {"status": "calling_llm", "updated_at": _now(), "audit": audit})
         try:
-            review = _call_review(config, audit)
+            review, genome_patch = _call_review(config, audit)
         except Exception as exc:
             _write_json(output_path, {
                 "status": "failed_llm_review",
@@ -146,6 +166,7 @@ def main() -> int:
             "updated_at": _now(),
             "audit": audit,
             "review": review,
+            "genome_patch": genome_patch,
         })
         return 0
 

@@ -27,6 +27,26 @@ def _label_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def best_real_macro_incumbent(output_dir: Path) -> dict[str, Any] | None:
+    """Return the best zero-error macro genome, never a surrogate prediction."""
+    candidates: list[dict[str, Any]] = []
+    for label_path in output_dir.rglob("macro_*_labels.jsonl"):
+        for row in _label_rows(label_path):
+            if int(row.get("agent_error_turns", 0)):
+                continue
+            if not isinstance(row.get("genome"), dict):
+                continue
+            score = float(row.get("final_score", row.get("score", float("-inf"))))
+            candidates.append({
+                "score": score,
+                "genome": row["genome"],
+                "genome_id": row.get("genome_id"),
+                "source_arm": row.get("source_arm"),
+                "label_file": str(label_path.resolve()),
+            })
+    return max(candidates, key=lambda item: item["score"], default=None)
+
+
 def audit_completed_loop(output_dir: Path, *, expected_cycles: int) -> dict[str, Any]:
     """Return the three hard preconditions for post-search LLM intervention.
 
@@ -128,6 +148,7 @@ def audit_completed_loop(output_dir: Path, *, expected_cycles: int) -> dict[str,
         "checks": checks,
         "compiler_versions": sorted(compiler_versions),
         "surrogate_artifacts": surrogate_artifacts,
+        "incumbent": best_real_macro_incumbent(output_dir),
         "rounds": round_records,
         "failures": failures,
     }

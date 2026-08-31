@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
-from farm_agent.unified_genome_v2 import SCHEMA_VERSION
+from farm_agent.unified_genome_v2 import SCHEMA_VERSION, unified_genome_v2_from_dict
 
 
 def read_rows(path: Path | None) -> list[dict]:
@@ -32,6 +32,7 @@ def main() -> None:
     parser.add_argument("--size", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=63300)
     parser.add_argument("--source-labels", type=Path)
+    parser.add_argument("--llm-genome-patch", type=Path, help="validated handoff artifact containing genome_patch.candidate_genome")
     parser.add_argument("--fixed-executor", default="E2_transport_chain")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -39,10 +40,18 @@ def main() -> None:
         parser.error(f"--size must be at least {len(ISLAND_NAMES)}")
 
     manager = IslandPopulationManager(fixed_executor=args.fixed_executor)
+    proposal_genomes = []
+    if args.llm_genome_patch:
+        proposal = json.loads(args.llm_genome_patch.read_text(encoding="utf-8"))
+        patch = proposal.get("genome_patch")
+        if not isinstance(patch, dict) or not isinstance(patch.get("candidate_genome"), dict):
+            parser.error("--llm-genome-patch has no validated candidate_genome")
+        proposal_genomes.append(unified_genome_v2_from_dict(patch["candidate_genome"]))
     rows = manager.initial_population(
         args.size,
         seed=args.seed,
         source_rows=read_rows(args.source_labels),
+        proposal_genomes=proposal_genomes,
     )
     payload = {
         "kind": "unified_v2_island_population",
@@ -57,6 +66,7 @@ def main() -> None:
             for island in ISLAND_NAMES
         },
         "source_labels": str(args.source_labels.resolve()) if args.source_labels else None,
+        "llm_genome_patch": str(args.llm_genome_patch.resolve()) if args.llm_genome_patch else None,
         "rows": rows,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -71,4 +81,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

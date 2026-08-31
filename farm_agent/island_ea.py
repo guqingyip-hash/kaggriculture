@@ -142,6 +142,7 @@ class IslandPopulationManager:
         *,
         seed: int,
         source_rows: Iterable[dict[str, Any]] = (),
+        proposal_genomes: Iterable[UnifiedPolicyGenomeV2] = (),
     ) -> list[dict[str, Any]]:
         quotas = _quota(size)
         rng = random.Random(seed)
@@ -164,6 +165,11 @@ class IslandPopulationManager:
                 "generation": 0,
                 "genome": asdict(genome),
             })
+
+        for proposal in proposal_genomes:
+            if sum(row["island_id"] == "transfer" for row in rows) >= quotas["transfer"]:
+                break
+            add(proposal, "transfer", "llm_validated_genome_patch")
 
         for island in ISLAND_NAMES:
             target = quotas[island]
