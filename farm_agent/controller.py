@@ -11,23 +11,24 @@ from .validation import validate_submission
 
 
 def act_with_policy(
-    obs: dict[str, Any], state: AgentState, policy: FarmPolicy
+    obs: dict[str, Any], state: AgentState, policy: FarmPolicy,
+    executor: Any | None = None,
 ) -> dict[str, list[Any]]:
     """Execute one already-selected policy without observing twice."""
-    unit_actions: list[Action] = assign_unit_actions(
-        tiles=state.tiles,
-        positions=state.positions,
-        inventories=state.inventories,
-        seeds=state.seeds,
-        shed=state.shed,
-        day=state.day,
-        policy=policy,
-        prices=state.market_prices,
-        hour=state.hour,
-        task_queue=memory_for_player(state.player).task_queue,
-        execution=policy.execution,
-    )
     memory = memory_for_player(state.player)
+    effective_policy = executor.prepare_policy(policy) if executor is not None else policy
+    if executor is not None:
+        unit_actions: list[Action] = executor.assign_unit_actions(
+            state=state, policy=effective_policy, memory=memory
+        )
+    else:
+        unit_actions = assign_unit_actions(
+            tiles=state.tiles, positions=state.positions,
+            inventories=state.inventories, seeds=state.seeds, shed=state.shed,
+            day=state.day, policy=effective_policy, prices=state.market_prices,
+            hour=state.hour, task_queue=memory.task_queue,
+            execution=effective_policy.execution,
+        )
     opponent_crops = (
         memory.opponent_snapshot.crops if memory.opponent_snapshot else {}
     )
@@ -42,12 +43,13 @@ def act_with_policy(
             day=state.day,
             hour=state.hour,
             hires_today=state.hires_today,
-            policy=policy,
+            policy=effective_policy,
             prices=state.market_prices,
             market_inventory=state.market_inventory,
             carried_inventories=state.inventories,
             unlocked_quadrants=state.unlocked_quadrants,
             opponent_crops=opponent_crops,
+            animal_purchases_today=memory.animal_purchases_today,
         ),
     }
     validated = validate_submission(
@@ -56,10 +58,12 @@ def act_with_policy(
     return validated
 
 
-def agent_with_policy(obs: dict[str, Any], policy: FarmPolicy) -> dict[str, list[Any]]:
+def agent_with_policy(
+    obs: dict[str, Any], policy: FarmPolicy, executor: Any | None = None,
+) -> dict[str, list[Any]]:
     state = AgentState.from_observation(obs)
     memory = memory_for_player(state.player)
     memory.observe(obs)
-    action = act_with_policy(obs, state, policy)
+    action = act_with_policy(obs, state, policy, executor)
     memory.record_submission(action)
     return action

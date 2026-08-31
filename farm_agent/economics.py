@@ -129,7 +129,7 @@ def _selling_orders(
         should_sell = (
             liquidating
             or shed_total >= policy.selling.shed_pressure_limit
-            or price >= base_price * policy.selling.minimum_price_ratio
+            or price >= base_price * policy.selling.minimum_ratio_for(product)
         )
         # Liquidation keeps no reserve: stored feed wheat is worthless at
         # final scoring, which pays final cash only.
@@ -157,6 +157,7 @@ def market_actions(
     carried_inventories: list[dict[str, int]] | None = None,
     unlocked_quadrants: tuple[str, ...] | list[str] = ("NW",),
     opponent_crops: dict[str, int] | None = None,
+    animal_purchases_today: dict[str, int] | None = None,
 ) -> list[Action]:
     """Build an ordered market queue under one shared cash budget."""
     orders: list[Action] = []
@@ -227,8 +228,13 @@ def market_actions(
             orders.append(["BUY_LAND"])
             remaining_money -= land_cost
 
+    purchases_today = animal_purchases_today or {}
     for plan in animal_plans(policy):
-        if plan.target_count <= 0 or day > plan.last_purchase_day:
+        if (
+            plan.target_count <= 0
+            or day < plan.earliest_purchase_day
+            or day > plan.last_purchase_day
+        ):
             continue
         animal = plan.animal
         placed = len(animal_positions(tiles, animal))
@@ -241,7 +247,22 @@ def market_actions(
         if animal_deficit <= 0:
             continue
         cost = ANIMAL_COSTS[animal]
-        quantity = affordable_quantity(cost, animal_deficit)
+        # Animal capital must preserve its own safety floor; this is separate
+        # from the farm-wide operating reserve used for seeds and labour.
+        spendable_after_animal_floor = max(
+            0, remaining_money - max(
+                operating_reserve, int(plan.minimum_cash_after_purchase)
+            )
+        )
+        daily_remaining = max(
+            0, int(plan.max_daily_purchase)
+            - int(purchases_today.get(animal, 0))
+        )
+        quantity = min(
+            animal_deficit,
+            daily_remaining,
+            spendable_after_animal_floor // max(1, cost),
+        )
         if quantity > 0 and len(orders) < MAX_MARKET_ORDERS:
             orders.append(["BUY_ANIMAL", animal, quantity])
             remaining_money -= quantity * cost

@@ -822,3 +822,101 @@ bootstrap in 20/32 conditions with a mean paired margin gain of +8,794
 better constant baseline by mean and worst-20% difference; it does not
 dominate, so the low-tail risk is real and a context selector has headroom
 IF features predict the reversals. Both arms remain 0/32 in wins.
+
+## Selector feasibility verdict: impossible at step 0, by construction (2026-08-28, Kimi)
+
+Feature-tagged finalist dataset: 80 games (full vs wheat-led, V16/V17,
+seeds 34820-34829, both seats), `reports/v16_bootstrap_features_34820.json`.
+Wheat-led again leads (mean diff -91,988 vs -104,445; worst-20% -118,548
+vs -139,185; better in 27/40 pairs, mean paired gain +12,457).
+
+The decisive observation is the feature schema itself: a selector choosing
+the OPENING arm may only use information observable at the decision point
+(later-state features would be leakage — the shared `episode_features`
+enforces this with `feature_step`). At step 0 all 80 feature vectors are
+identical: base prices, no shops, no visible opponent state. The only
+seed-dependent opening fact is the weed layout, which is not captured and
+has no known causal link to arm choice.
+
+Conclusions:
+
+1. No context selector is possible for the opening-arm choice; "always
+   wheat-led" is the rational constant baseline (mean +9-12k margin over
+   full bootstrap across all three batches).
+2. The 12-13/40 pair reversals are driven by factors that only become
+   observable LATER (shop draws from day 3, market evolution, opponent
+   posture). A selector therefore requires arms that share an opening and
+   diverge at a later, observable decision point — a route-switch
+   experiment, not an opening-arm experiment.
+3. Until such mid-game arms exist, selector/EA-gene work on arm choice is
+   rejected. Next mechanism-grounded lever remains the surviving skeleton:
+   wheat-led + staged cows + land expansion, parameterized for constrained
+   EA (livestock genome covers 10 genes; strawberry gene and market genes
+   remain untested as parameters).
+
+## Executable livestock EA smoke (2026-08-28)
+
+Added `scripts/evolve_livestock_policy.py` as an independent experiment
+entry point. `LivestockGenome` is evaluated through the real
+`LivestockGenome -> livestock_policy -> FarmPolicy -> task queue ->
+controller -> validator -> Kaggriculture` path. The experiment includes
+mutation, crossover, repair, both-seat evaluation, multiple opponents, and a
+held-out seed. It records mean score, mean margin, P10 margin, worst-20%
+margin, win rate, and agent errors.
+
+Smoke configuration: population 2, one generation, training seed 36000,
+held-out seed 36100, opponents `modern_global_v5` and `modern_town_demand`.
+All 20 evaluated games completed without agent errors (8 training, 4
+EA-held-out, and 8 baseline comparisons).
+
+Held-out results:
+
+| Policy | Mean score | Mean margin | Win rate |
+|---|---:|---:|---:|
+| `ECONOMIC_V5` | 31,661.25 | +14,425.25 | 4/4 |
+| EA livestock candidate | 15,697.50 | -13,551.25 | 0/4 |
+| Fixed livestock blueprint | 18,284.25 | -14,264.00 | 0/4 |
+
+This validates the engineering path, not the livestock hypothesis. The
+animal genes are executable, but the first smoke is materially worse than the
+crop baseline. Do not promote this branch. The next experiment must separate
+animal marginal value from capital timing, feed cost, task contention, and
+reduced crop investment using matched animal-on / animal-off arms.
+
+## Frozen-opponent execution transfer, E7 candidate (2026-08-31)
+
+The execution study now covers all six frozen notebook opponents, not only
+V16/V17: `public_state`, `shop_guard`, `v16_premium_market`,
+`v17_market_storage`, `v20_adaptive_multiroute`, and
+`v21_route_portfolio`. One-seed action traces show that the strongest agents
+combine a productive route with state-repair guards, logistics/market
+overlays, and terminal recovery. They do not simply minimize `PASS`: V17 had
+the highest traced score despite the largest avoidable-PASS share, while V16
+had the highest productive-work share.
+
+This motivated `E7_guarded_late_chain`: retain E2 through day 14, then enable
+a softer value-gated chain from day 15. All 14 focused tests passed. A
+12-game V20/V21 smoke produced +986 mean own-score delta versus E2, but a
+-1,015.5 margin delta, so it was not promoted.
+
+A broader matched panel then fixed one V5 macro policy and compared E2, E5,
+and E7 against all six frozen opponents, both seats, seed 57120 (36 games,
+zero agent errors):
+
+| Executor | Mean own score | Own delta vs E2 | Margin delta vs E2 | Worst own delta | Productive share | Avoidable PASS |
+|---|---:|---:|---:|---:|---:|---:|
+| E2 | 36,675.7 | 0 | 0 | 0 | 15.54% | 16.36% |
+| E5 | 48,308.3 | +11,632.7 | -11,835.8 | -9,918 | 15.74% | 17.76% |
+| E7 | 36,937.5 | +261.8 | +2,229.0 | -424 | 15.87% | 18.60% |
+
+Interpretation: E5 is strongly context-dependent and high variance; its own
+economy can improve while the opponent improves even more. E7 is a much more
+stable repair, but its gain is small and it increases avoidable PASS. E2
+remains the default. E7 is an unpromoted candidate requiring multiple held-out
+seeds and a direct task-assignment/PASS root-cause trace before any promotion.
+
+Artifacts:
+
+- `reports/frozen_execution_source_surfaces_57000.json`
+- `reports/v5_execution_e7_smoke_57100.json`
+- `reports/v5_execution_e7_all_frozen_57120.json`

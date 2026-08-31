@@ -746,6 +746,225 @@ error turns, mean, minimum, P10, worst-20%, and report path.
 - Next recommended gate: collect at least three new seeds with the same
   manifest; compare fixed-arm lower tails before adding any selector model.
 
+### 2026-08-30 - Codex - parallel execution-research infrastructure
+
+- Owner while active: Codex.
+- Objective and hypothesis: build the execution search axis while the fixed-E2
+  V3-to-V4 macro run continues; do not consume the unfinished macro labels or
+  change the running experiment.
+- Files changed: `farm_agent/execution_genome.py` adds the independent
+  `execution_v2` schema; `farm_agent/execution_profiles.py`, `tasks.py`,
+  `planning.py`, and `models.py` connect all eight genes to real scheduling
+  behavior; `farm_agent/research_domain.py` adds strict domain binding;
+  `farm_agent/execution_research.py` adds proposal and root-cause gates. Added
+  matched-panel builder, collector, aggregator, tests, and
+  `docs/EXECUTION_RESEARCH_PROTOCOL.md`.
+- Commands and exact reports: generated a five-policy/20-episode smoke
+  manifest, then ran one matched policy/seed under E2 and E4. E2 scored 4,137;
+  E4 scored 4,590; both had zero agent errors. Aggregate residual pipeline
+  completed with two rows.
+- Tests and results: 40 focused tests passed. Full discovery ran 285 tests:
+  281 passed and four pre-existing data-infrastructure tests were blocked by
+  sandbox permission to the system temporary directory; no product assertion
+  failed. `git diff --check` reported no whitespace errors.
+- Decision: infrastructure accepted, executor quality inconclusive. A
+  one-seed difference is only an interface smoke and must not promote E4.
+- Known limitations: terminal matched labels are implemented; factual trace
+  counters and plan-realization milestones are still required before training
+  an execution residual surrogate. Existing E2 macro labels remain valid.
+- Uncommitted work: the worktree contains substantial prior Kimi/Codex work;
+  do not reset or bulk-rewrite it.
+- Next recommended gate: after V4 aggregate validation, build the default
+  20-policy x four-executor x eight-seed manifest (640 episodes), then add
+  factual trace instrumentation before running the full panel.
+
+### 2026-08-30 - Codex - temporal route and factual trace layer
+
+- Owner while active: Codex.
+- Objective and hypothesis: make future policy-versus-execution attribution
+  observable without changing the running V4 E2 macro evaluation.
+- Files changed: added `farm_agent/execution_trace.py` (opt-in scheduler
+  decision facts), `farm_agent/route_contract.py` (explicitly modelled stage
+  milestones), `scripts/trace_compiled_execution.py`,
+  `scripts/analyze_route_templates.py`, `scripts/refresh_research_state.py`,
+  `docs/TEMPORAL_ROUTE_AND_TRACE_PROTOCOL.md`, and regression tests. Existing
+  compiled agent/profile code only writes trace data when an explicit trace
+  collector is supplied.
+- Commands and exact reports: generated
+  `reports/v3_route_template_analysis_46000.json`; ran a 48-step trace smoke
+  at `runs/smoke/compiled_execution_trace_48.json`; refreshed
+  `docs/RESEARCH_STATE.json`.
+- Tests and results: 36 focused tests passed. The trace smoke recorded 47
+  scheduler decision steps, 41 generated tasks, 37 global assignments, and
+  474 replay unit-hours. It is a contract smoke only, not a score result.
+- Decision: trace infrastructure accepted. V3 Top-50 descriptive analysis
+  suggests earlier, cow-heavier and lower-expansion routes, but this is
+  explicitly non-causal and may be source-composition confounded.
+- Known limitations: assignment records are scheduler facts, but task
+  completion remains confirmed through replay outcomes; route milestones are
+  modelled expectations and cannot be blamed on execution without checking
+  cash and resource blockers.
+- Next recommended gate: after V4, trace the representative Policy x Executor
+  panel and create the factual execution-residual dataset.
+
+### 2026-08-30 - Codex - V4 diversity and static route audit
+
+- Owner while active: Codex.
+- Objective and hypothesis: audit the live V4 population without changing its
+  collector; distinguish a collapsed EA population from one that merely has
+  repeated macro-route structure, and identify only genuine static time-window
+  contradictions.
+- Files changed: added `farm_agent/policy_diversity.py`,
+  `farm_agent/route_feasibility.py`, `scripts/audit_v4_population.py`,
+  `docs/DIVERSITY_AND_FEASIBILITY_PROTOCOL.md`, and unit tests.
+- Commands and exact reports: generated
+  `reports/v4_population_audit_47000.json` from the fixed V4 population.
+- Tests and results: 12 focused audit/trace/research tests passed. V4 has
+  2,000 unique repaired genomes and no exact duplicates, but 1,361 unique
+  compiled macro-route signatures (639 rows share a coarse signature).
+  Sampled mixed-field distance mean is 0.2996, with only 3.72% below 0.05.
+  38 rows have a per-species animal purchase-window contradiction. Pressure
+  flags are deliberately non-exclusionary: 1,915 staged-animal-capital,
+  1,395 late-crop-stop-window, 133 staged-land-capital, and 95 workload flags.
+- Decision: do not filter the live population. The 38 structural conflicts may
+  be repaired or down-weighted in the *next* generator only after an ablation;
+  pressure labels become surrogate features, not rejection rules.
+- Known limitations: route signatures are compiled macro proxies, not replay
+  behaviour. Price, Town, cash flow, task success, and opponent interaction
+  still require actual labels and traces.
+- Uncommitted work: all changes remain local and the current V4 collector was
+  not modified or restarted.
+- Next recommended gate: after V4 completion, cross-tab terminal cash against
+  these flags and route clusters before changing V5 generation quotas.
+
+### 2026-08-30 - Codex - V4 early-stop snapshot
+
+- Owner while active: Codex.
+- Decision: user explicitly ended the long V4 rollout early so the machine can
+  be shut down. The specific 16:59--17:01 V4 parent/collector Python process
+  chain was stopped; no label or population artifact was deleted.
+- Frozen artifact: `runs/compiled_own_score/v4_long_labels_47000.jsonl` was
+  safely repaired after the early stop and now has 5,751 rows: 1,917 complete
+  three-seed strategies and zero agent-error turns. It remains an early-stop
+  dataset, not a complete 6,000-rollout dataset.
+- Current factual leaders: genome 1315 (`v3_stable_cross`) mean $69,258,
+  worst seed $61,989; genome 1080 mean $67,184.3; genome 941 mean $66,513.7.
+  Peak single episode is $76,210. These are uncontested terminal-cash labels,
+  not competitive win-rate results.
+- V4 aggregation/training: `v4_early_stop_aggregate_47000.json` is the clean
+  three-seed aggregate. The V4-only base surrogate has held-out test R2=0.5099
+  and MAE=$8,419; the 20-member ensemble has test R2=0.5295 and MAE=$8,212,
+  but uncertainty/error correlation=-0.0286. It is usable for coarse
+  pre-screening, not uncertainty-led optimization.
+- Next recommended gate: use the top stable/cross routes for strong-opponent
+  validation and then set V5 generation quotas from the result.
+
+### 2026-08-31 - Codex - V5 staged-capacity macro gate
+
+- Owner while active: Codex.
+- Objective and hypothesis: test staged capacity expansion under a fixed E2
+  executor before modifying the executor or introducing joint search. The
+  hypothesis is deliberately non-monotonic: a feasible staged expansion should
+  outperform both undersized and overextended plans.
+- Files changed: added the isolated V5 schema and compiler in
+  `farm_agent/staged_capacity_v5.py`, a population generator, strict
+  aggregator, V5-only surrogate trainer, and a completion-gated postprocessor.
+- Tests and results: 9 focused V5/compiler/genome tests passed. The corrected
+  50-policy, one-seed contract smoke had zero agent errors. Mean cash by band
+  was conservative $44,070, medium $32,256, high staged $20,173,
+  under-capacity $20,899, and over-capacity $9,579. These figures are a
+  behavior/connectivity smoke, not a promotion result.
+- Data validity: the earlier `v5_smoke_*_51000/52000` pair used a generator
+  field-order bug and is debugging-only. Do not train on it. The corrected
+  pair is `v5_smoke_population_51001.json` and
+  `v5_smoke_labels_52001.jsonl`.
+- Running work: the frozen long population has 1,000 self-generated V5
+  genomes x 3 seeds = 3,000 rollouts. A background postprocessor will refuse
+  errors or incomplete genomes, then create a V5-only aggregate and a
+  regression/classification/ranking/ensemble surrogate.
+- Decision: do not alter the E2 executor, do not mix V4 and V5 labels, and do
+  not use the one-seed smoke surrogate for selection.
+- Next recommended gate: inspect the full V5 aggregate, select representative
+  fixed policies, then begin the matched executor panel.
+
+### 2026-08-31 - Codex - automatic V5-to-executor handoff
+
+- Owner while active: Codex.
+- Objective and hypothesis: automate one controlled handoff from a completed
+  macro round to an executor comparison without jointly optimizing both axes.
+- Files changed: added V5-specific manifest construction, collection,
+  aggregation, and `run_v5_to_execution_handoff.py`. The pre-existing V2
+  executor scripts remain untouched because their schema cannot safely read a
+  nested V5 genome.
+- Pipeline: wait for exactly 3,000 V5 macro labels with zero errors; strict
+  aggregate; train the V5-only surrogate; select four distinct roles
+  (robust leader, ceiling leader, conservative reference, failure control);
+  run those policies against E2/E4/E5/E6 on four matched seeds (64 episodes);
+  save factual traces and a non-promotional execution report.
+- Tests and results: a full 32-episode V5 execution smoke (four policies x
+  four profiles x two matched seeds) completed with zero errors and strict
+  aggregation. E5 beat E2 in that smoke, but it is explicitly not a promotion
+  result because the panel is intentionally small and selected from one-seed
+  smoke data.
+- Decision: automatic flow stops after the report. It may recommend profiles
+  for a later execution-genome search, but cannot replace the production
+  executor or launch EA by itself.
+- Next recommended gate: review the generated V5 execution report; only then
+  authorize a fixed-policy execution-genome dataset.
+
+### 2026-08-31 - Codex - dual-agent LLM-to-ETO research layer
+
+- Owner while active: Codex.
+- Objective: add an offline Source Scout Agent and Mechanism Extractor Agent
+  ahead of the existing alternating macro/executor experiment loop.
+- Files changed: added `farm_agent/research_agents.py`,
+  `farm_agent/mechanism_transfer.py`,
+  `farm_agent/dual_agent_research_loop.py`,
+  `scripts/run_dual_agent_eto_cycle.py`, tests and protocol documentation.
+- Contract: the scout uses the current research state and negative-transfer
+  memory to plan bounded queries, then retrieves arXiv abstracts and/or local
+  source-bank records. The extractor emits source-cited, falsifiable mechanism
+  cards with target layer, bounded values, controls, expected observations and
+  failure conditions.
+- ETO gate: mechanisms over existing versioned macro/execution genes may enter
+  bounded parameter ablations. Unknown genes and new plugins are held at a
+  code-review gate. External sources are priors; only matched Kaggriculture
+  rollouts can promote a mechanism.
+- Tests: 13 dual-agent, alternating-gate, execution-research and V5 tests
+  passed; Python compilation and diff checks passed.
+- Operational status: framework complete, no real online LLM cycle has been
+  claimed or run. It requires `RESEARCH_LLM_BASE_URL`,
+  `RESEARCH_LLM_API_KEY`, and `RESEARCH_LLM_MODEL` at process scope.
+- Next gate: run one bounded reflection cycle, inspect source relevance and
+  mechanism-card quality, then generate only the accepted parameter probes.
+
+### 2026-08-31 - Codex - six-opponent execution transfer and E7
+
+- Owner while active: Codex.
+- Objective: pause macro search, learn bounded execution mechanisms from every
+  frozen notebook opponent, and test them with the macro policy fixed.
+- Opponent inventory: six frozen notebook agents (`public_state`,
+  `shop_guard`, V16, V17, V20, V21), not two.
+- Files changed: added frozen-source surface inspection, a six-opponent matched
+  evaluator, `E7_guarded_late_chain`, and its phase-gate test.
+- Mechanism translation: preserve E2 before day 15; activate softer persistent
+  value-chain scheduling after day 15. No frozen action tape or coordinate
+  table was copied.
+- Tests: 14 focused tests passed; compile and diff checks passed.
+- Results: 36 games, zero errors. E7 vs E2: +261.8 own score, +2,229 margin,
+  worst own delta -424. E5 vs E2: +11,632.7 own score but -11,835.8 margin
+  and worst own delta -9,918.
+- Decision: E2 remains default. E7 is candidate-only; E5 is retained as an
+  informative context-sensitive arm, not a universal executor.
+- Known limitation: one seed and one fixed macro policy establish behavior and
+  an initial matched signal, not promotion evidence. E7 also increased
+  avoidable PASS from 16.36% to 18.60%.
+- Reports: `reports/v5_execution_e7_smoke_57100.json` and
+  `reports/v5_execution_e7_all_frozen_57120.json`.
+- Next gate: trace E2/E7 assignment failures by day/task category, repair the
+  late-chain PASS regression, then repeat on held-out seeds before considering
+  promotion.
+
 ### Handoff template
 
 ```text

@@ -105,6 +105,11 @@ class EpisodeMemory:
     # episode memory depend on a particular strategy implementation.
     strategic_commitment: Any | None = None
     daily_task_budget: dict[str, int] = field(default_factory=dict)
+    market_purchase_day: int = -1
+    animal_purchases_today: dict[str, int] = field(default_factory=dict)
+    # Optional analysis collector. It is never consulted by policy or planner.
+    execution_trace: Any | None = None
+    compiled_stage_name: str = "unknown"
     task_queue: PersistentTaskQueue = field(default_factory=PersistentTaskQueue)
 
     def reset(self) -> None:
@@ -129,6 +134,10 @@ class EpisodeMemory:
         self.strategic_plan_scores.clear()
         self.strategic_commitment = None
         self.daily_task_budget.clear()
+        self.market_purchase_day = -1
+        self.animal_purchases_today.clear()
+        self.execution_trace = None
+        self.compiled_stage_name = "unknown"
         self.task_queue.clear()
 
     def confirm_strategy(
@@ -191,6 +200,9 @@ class EpisodeMemory:
                 self.crop_deaths[crop] = self.crop_deaths.get(crop, 0) + 1
         self.previous_own_plants = current_plants
         day = int(obs.get("day", 0))
+        if day != self.market_purchase_day:
+            self.market_purchase_day = day
+            self.animal_purchases_today.clear()
         self.daily_money[day] = float(own.get("money", 0.0))
         for quadrant in own.get("unlocked_quadrants", []):
             self.land_unlock_days.setdefault(str(quadrant), day)
@@ -205,6 +217,12 @@ class EpisodeMemory:
             if isinstance(action, list) and action:
                 operation = str(action[0])
                 self.action_counts[operation] = self.action_counts.get(operation, 0) + 1
+                if operation == "BUY_ANIMAL" and len(action) >= 3:
+                    animal = str(action[1])
+                    self.animal_purchases_today[animal] = (
+                        self.animal_purchases_today.get(animal, 0)
+                        + max(0, int(action[2]))
+                    )
 
 
 _MEMORIES: dict[int, EpisodeMemory] = {}

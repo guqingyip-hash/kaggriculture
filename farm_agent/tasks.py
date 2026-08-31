@@ -37,11 +37,13 @@ class PersistentTaskQueue:
 
     tasks: dict[str, Task] = field(default_factory=dict)
     assignments: dict[int, str] = field(default_factory=dict)
+    assignment_started_steps: dict[int, int] = field(default_factory=dict)
     day: int = -1
 
     def clear(self) -> None:
         self.tasks.clear()
         self.assignments.clear()
+        self.assignment_started_steps.clear()
         self.day = -1
 
     def refresh(
@@ -56,6 +58,7 @@ class PersistentTaskQueue:
     ) -> None:
         if day != self.day:
             self.assignments.clear()
+            self.assignment_started_steps.clear()
             self.day = day
         updated = generate_tasks(
             tiles=tiles,
@@ -71,6 +74,10 @@ class PersistentTaskQueue:
             for unit, task_id in self.assignments.items()
             if task_id in self.tasks
         }
+        self.assignment_started_steps = {
+            unit: step for unit, step in self.assignment_started_steps.items()
+            if unit in self.assignments
+        }
 
     def assign(
         self,
@@ -82,6 +89,11 @@ class PersistentTaskQueue:
         require_feasible: bool = False,
         inventories: list[dict[str, int]] | None = None,
         value_gated_chains: bool = False,
+        deadline_weight: float = 1.0,
+        travel_cost_weight: float = 4.0,
+        task_switch_penalty: float = 0.0,
+        day_end_feasibility_margin: int = 0,
+        chain_commitment_hours: int = 0,
     ) -> dict[int, Task]:
         """Globally greedily match the best unit-task edges.
 
@@ -106,24 +118,34 @@ class PersistentTaskQueue:
                 remaining_slots = remaining + 1
                 # A direct action still costs one turn after arrival. Do not
                 # assign a route that cannot reach and execute by the deadline.
-                if require_feasible and distance + 1 > remaining_slots:
+                required_slots = distance + 1 + max(0, day_end_feasibility_margin)
+                if require_feasible and required_slots > remaining_slots:
                     continue
                 # Positions reset at day end, so a walk that cannot reach and
                 # execute before midnight is erased even when the task itself
                 # survives until tomorrow. Never start such a route.
                 hours_left_today = 24 - (current_step % 24)
-                if require_feasible and distance + 1 > hours_left_today:
+                if require_feasible and required_slots > hours_left_today:
                     continue
                 urgency = 240.0 / (remaining + 1)
                 continuity = persistent_bonus if previous == task.task_id else 0.0
+                switching = task_switch_penalty if previous is not None and previous != task.task_id else 0.0
+                started = self.assignment_started_steps.get(unit, current_step)
+                committed = (
+                    previous == task.task_id
+                    and current_step - started < max(0, chain_commitment_hours)
+                )
+                commitment = 10000.0 if committed else 0.0
                 chain_multiplier = 1.0
                 if value_gated_chains:
                     chain_multiplier = chain_priority_multiplier(task.kind)
                 utility = (
                     chain_multiplier * task.value
-                    + urgency
+                    + deadline_weight * urgency
                     + continuity
-                    - 4.0 * distance
+                    + commitment
+                    - switching
+                    - travel_cost_weight * distance
                 )
                 edges.append((utility, unit, task.task_id))
         edges.sort(reverse=True)
@@ -140,8 +162,18 @@ class PersistentTaskQueue:
             selected[unit] = task
             used_tasks.add(task_id)
             used_targets.add(task.target)
+        previous_assignments = self.assignments
+        previous_starts = self.assignment_started_steps
         self.assignments = {
             unit: task.task_id for unit, task in selected.items()
+        }
+        self.assignment_started_steps = {
+            unit: (
+                previous_starts.get(unit, current_step)
+                if previous_assignments.get(unit) == task.task_id
+                else current_step
+            )
+            for unit, task in selected.items()
         }
         return selected
 

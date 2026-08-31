@@ -1,0 +1,145 @@
+{
+  "schema": "research_state_v1",
+  "updated_at": "2026-08-31T12:30:00+08:00",
+  "active_domain": {
+    "policy_schema": "unified_v2",
+    "strategy_compiler": "compiler_v1",
+    "executor": "E2_transport_chain",
+    "objective": "own_cash_v1"
+  },
+  "rounds": {
+    "v3": {
+      "labels": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\compiled_own_score\\v3_long_labels_46000.jsonl",
+      "episodes": 8000,
+      "status": "complete"
+    },
+    "v4": {
+      "labels": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\compiled_own_score\\v4_long_labels_47000.jsonl",
+      "episodes": 5751,
+      "expected_episodes": 6000,
+      "complete_three_seed_strategies": 1917,
+      "status": "early_stopped_clean_aggregate"
+    },
+    "v5": {
+      "policy_schema": "staged_capacity_v5",
+      "executor": "E2_transport_chain",
+      "corrected_smoke_labels": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\staged_capacity_v5\\v5_smoke_labels_52001.jsonl",
+      "long_population": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\staged_capacity_v5\\v5_long_population_53000.json",
+      "long_labels": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\staged_capacity_v5\\v5_long_labels_53000.jsonl",
+      "expected_episodes": 3000,
+      "status": "complete_with_execution_handoff_review",
+      "smoke_decision": "pass: all 50 corrected smoke rollouts completed without agent errors; conservative capacity outperformed over-capacity; debugging smoke 51000 is excluded from training",
+      "handoff": "completed: strict aggregate -> V5-only macro surrogate -> four-policy x four-executor x four-seed matched panel -> factual trace and non-promotional execution report",
+      "episodes": 3000,
+      "execution_panel_episodes": 64,
+      "execution_decision": "retain E2; E5 is a reflection candidate but did not pass the promotion gate"
+    }
+  },
+  "artifacts": {
+    "macro_surrogate": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\models\\compiled_own_score_surrogate_combined_43000_44000_46000.json",
+    "uncertainty_ensemble": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\models\\compiled_own_score_ensemble_43000_44000_46000.json",
+    "v4_macro_surrogate": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\models\\compiled_own_score_surrogate_v4_early_stop_47000.json",
+    "v4_uncertainty_ensemble": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\models\\compiled_own_score_ensemble_v4_early_stop_47000.json",
+    "long_term_roadmap": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\docs\\LONG_TERM_TWO_LAYER_AGENT_ROADMAP.md",
+    "v5_macro_hypotheses": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\docs\\V5_MACRO_HYPOTHESES_FROM_PUBLIC_BENCHMARK_2026-08-31.md",
+    "v4_benchmark_asset_gap": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\reports\\v4_1148_asset_gap_48000.json",
+    "execution_protocol": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\docs\\EXECUTION_RESEARCH_PROTOCOL.md",
+    "v5_aggregate": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\staged_capacity_v5\\v5_long_aggregate_53000.json",
+    "v5_macro_surrogate": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\runs\\models\\staged_capacity_v5_surrogate_53000.json",
+    "v5_execution_report": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\reports\\v5_execution_handoff_53000.json",
+    "v5_e2_e5_trace_report": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\reports\\v5_e2_vs_e5_trace_53000.json",
+    "dual_agent_eto_protocol": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\docs\\DUAL_AGENT_ETO_AUTOMATION.md"
+  },
+  "next_gate": "run the evidence-gated execution root-cause topic once, then review bounded experiments before recording an outcome",
+  "research_agenda": {
+    "schema": "research_agenda_v1",
+    "topics": [
+      {
+        "topic_id": "execution_e7_pass_root_cause",
+        "layer": "execution",
+        "question": "Why does E7_guarded_late_chain increase avoidable PASS after day 15 relative to E2_transport_chain, and which bounded assignment, reservation, or transport-threshold changes could reduce that regression without harming early cash flow?",
+        "status": "inconclusive",
+        "depends_on": [],
+        "attempt_count": 0,
+        "outcome_summary": "No consistent E7 excess in both no-generated-task and late avoidable-PASS counts; collect more matched traces.",
+        "latest_evidence_path": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\reports\\e7_pass_root_cause_all_frozen_57220.json",
+        "completed_at": "2026-08-31T13:13:36+08:00"
+      },
+      {
+        "topic_id": "execution_late_chain_repair",
+        "layer": "execution",
+        "question": "Given the measured root cause of E7 late-chain idle work, which single execution repair should be tested under fixed V5 policies and matched frozen opponents: task reservation, chain expiry, routing cost, or transport gating?",
+        "status": "blocked",
+        "depends_on": [
+          "execution_e7_pass_root_cause"
+        ],
+        "attempt_count": 0
+      },
+      {
+        "topic_id": "execution_cross_policy_generalization",
+        "layer": "execution",
+        "question": "Does the accepted late-chain repair improve score difference and productive work across distinct fixed V5 macro policies, rather than only the policy used to discover it?",
+        "status": "blocked",
+        "depends_on": [
+          "execution_late_chain_repair"
+        ],
+        "attempt_count": 0
+      },
+      {
+        "topic_id": "macro_reactivation_after_executor_freeze",
+        "layer": "macro",
+        "question": "With the validated execution profile frozen, which previously weak livestock, market-storage, or expansion gene combinations become viable under multi-seed own-score evaluation?",
+        "status": "blocked",
+        "depends_on": [
+          "execution_cross_policy_generalization"
+        ],
+        "attempt_count": 0
+      },
+      {
+        "topic_id": "director_b9eda62fdb3e",
+        "layer": "execution",
+        "question": "Under fixed V5 macro policies and matched frozen opponents, does disabling task reservation in E7_guarded_late_chain reduce late avoidable PASS after day 15 to within 0.5 PASS per episode of E2_transport_chain without lowering early own cash below E2 by more than 1%?",
+        "status": "pending",
+        "depends_on": [
+          "execution_e7_pass_root_cause"
+        ],
+        "attempt_count": 0,
+        "priority": 100,
+        "origin": "llm_research_director",
+        "why_now": "The E7-vs-E2 root-cause investigation was inconclusive, but late-chain idle work remains the leading execution blocker. A single bounded repair ablation can break the blocked repair dependency and produce a falsifiable acceptance/rejection signal for the most plausible reservation mechanism.",
+        "success_criterion": "The E7-no-reservation arm shows no statistically significant excess in median late avoidable PASS after day 15 versus E2, and early own cash is non-inferior to E2 within 1%.",
+        "evidence_needed": "Matched per-episode traces from three arms: E2_transport_chain baseline, E7_guarded_late_chain baseline, and E7_guarded_late_chain with task reservation disabled, all under identical fixed V5 policies and frozen opponents."
+      }
+    ],
+    "history": [
+      {
+        "topic_id": "execution_e7_pass_root_cause",
+        "event": "direct_evidence_inconclusive",
+        "summary": "No consistent E7 excess in both no-generated-task and late avoidable-PASS counts; collect more matched traces.",
+        "evidence_path": "C:\\Users\\spsye\\Documents\\Codex\\kaggriculture-agent\\reports\\e7_pass_root_cause_all_frozen_57220.json",
+        "at": "2026-08-31T13:13:36+08:00"
+      },
+      {
+        "topic_id": "director_b9eda62fdb3e",
+        "event": "director_topic_added",
+        "based_on": "execution_e7_pass_root_cause",
+        "at": "2026-08-31T13:25:36+08:00"
+      }
+    ]
+  },
+  "research_control": {
+    "status": "active",
+    "candidate_discovery_score": 120000.0,
+    "rule": "Pause after any zero-error rollout reaches the discovery score; require human review before resuming."
+  },
+  "negative_transfer_memory": [
+    "always_finish_transport: rejected as a generic mechanism; may only return with narrower context and controls"
+  ],
+  "guardrails": [
+    "Do not train a complete surrogate across incompatible domain keys.",
+    "Do not promote an execution profile from non-PASS rate alone.",
+    "Do not run joint Policy x Execution EA before matched residual data exists.",
+    "Keep the research optimization agent separate from the lightweight competition submission portfolio agent.",
+    "Use public early opponent context only for bounded strategy selection/tuning; do not permit unrestricted mid-game route switching."
+  ]
+}

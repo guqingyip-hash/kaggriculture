@@ -333,9 +333,17 @@ def assign_unit_actions(
         if execution.transport_priority:
             # A carrying unit has an unfinished transport obligation. It must
             # not be assigned a new field task before reaching the Shed.
+            def carried_value(inventory: dict[str, int]) -> float:
+                return sum(
+                    max(0, int(amount)) * float((prices or {}).get(product, 0))
+                    for product, amount in inventory.items()
+                )
             eligible_units = {
-                index
-                for index, inventory in enumerate(inventories)
+                index for index, inventory in enumerate(inventories)
+                if carried_value(inventory) < execution.transport_value_threshold
+                if any(max(0, int(amount)) for amount in inventory.values())
+            } | {
+                index for index, inventory in enumerate(inventories)
                 if not any(max(0, int(amount)) for amount in inventory.values())
             }
         elif (
@@ -350,11 +358,20 @@ def assign_unit_actions(
         global_assignments = task_queue.assign(
             positions=positions,
             current_step=day * 24 + hour,
-            persistent_bonus=policy.persistent_task_bonus,
+            persistent_bonus=(
+                policy.persistent_task_bonus
+                if execution.persistent_task_bonus is None
+                else execution.persistent_task_bonus
+            ),
             eligible_units=eligible_units,
             require_feasible=execution.feasible_deadlines,
             inventories=inventories,
             value_gated_chains=execution.value_gated_chains,
+            deadline_weight=execution.deadline_weight,
+            travel_cost_weight=execution.travel_cost_weight,
+            task_switch_penalty=execution.task_switch_penalty,
+            day_end_feasibility_margin=execution.day_end_feasibility_margin,
+            chain_commitment_hours=execution.chain_commitment_hours,
         )
         if execution.reserve_targets:
             # Fallback planning must see targets already claimed globally;

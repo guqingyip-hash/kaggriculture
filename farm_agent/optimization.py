@@ -28,6 +28,7 @@ class OptimizationConfig:
     harvest_age_offset: int = 0
     allow_v16_bootstrap: bool = False
     v16_bootstrap_variant: str = "full"
+    allow_livestock_annuity: bool = False
     forced_candidate_name: str | None = None
 
 
@@ -62,6 +63,7 @@ def optimization_decision(
         allow_capital_conservative=allow_capital_conservative,
         allow_v16_bootstrap=config.allow_v16_bootstrap,
         v16_bootstrap_variant=config.v16_bootstrap_variant,
+        allow_livestock_annuity=config.allow_livestock_annuity,
     )
     by_name = {plan.name: plan for plan in plans}
     if memory.strategic_plan_day != state.day:

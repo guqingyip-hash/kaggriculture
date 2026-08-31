@@ -36,6 +36,21 @@ SEED_PRICES = {
     "STRAWBERRY": 100, "MELON": 80,
 }
 
+# Measured mean own-score priors from matched frozen-champion evaluations,
+# used to ground families whose analytic score is known to be miscalibrated.
+# Provenance: baseline_v5 = execution V2.1 vs frozen notebooks, seeds
+# 27000-27002 (reports/execution_v21_vs_champions_27000.json);
+# livestock_annuity = post-R1-R7 run, same seeds
+# (reports/livestock_annuity_vs_champions_27000_v3.json);
+# v16_bootstrap_livestock = wheat-led finalist, seeds 34820-34829
+# (reports/v16_bootstrap_features_34820.json). Refresh after any change to a
+# family's policy or the shared execution layer.
+FAMILY_MEASURED_PRIOR = {
+    "baseline_v5": 24475.0,
+    "livestock_annuity": 18278.0,
+    "v16_bootstrap_livestock": 31189.0,
+}
+
 
 @dataclass(frozen=True)
 class CandidatePlan:
@@ -519,6 +534,23 @@ def generate_candidate_plans(
             ),
             ("short planting window and guaranteed liquidation",),
         ),
+        (
+            # The champions hold inventory and sell into strength (measured:
+            # milk sold at 1.6-1.8x base, strawberry at 1.75x base); the
+            # baseline's 0.0 ratio dumps daily at any price. This family is
+            # the V5 portfolio with holding + impact-sorted selling.
+            "market_storage",
+            replace(
+                ECONOMIC_V5,
+                selling=SellingPlan(
+                    minimum_price_ratio=1.15,
+                    liquidate_from_day=27,
+                    shed_pressure_limit=80,
+                    impact_sorted=True,
+                ),
+            ),
+            ("hold inventory below 115% of base price; impact-sorted sells",),
+        ),
     ]
     if allow_capital_conservative:
         candidates.append((
@@ -558,12 +590,24 @@ def generate_candidate_plans(
         rollout = score_policy(
             policy, state, opponent_crops=opponent, horizon_days=5
         )
+        # Families with matched-evaluation measurements against the frozen
+        # champions carry a measured prior: the analytic score is
+        # state-dependent but anti-correlated with realized margin across
+        # families (livestock_annuity scores 66k analytically and ~18k
+        # measured; v16_bootstrap scores 5.9k analytically and ~31k
+        # measured). The prior dominates; the analytic term only tie-breaks
+        # state-dependent variation within a family.
+        prior = FAMILY_MEASURED_PRIOR.get(name)
+        if prior is not None:
+            total = prior + 0.02 * (0.65 * analytic + 0.35 * rollout)
+        else:
+            total = 0.65 * analytic + 0.35 * rollout
         result.append(CandidatePlan(
             name=name,
             policy=policy,
             analytic_score=analytic,
             rollout_score=rollout,
-            total_score=0.65 * analytic + 0.35 * rollout,
+            total_score=total,
             reasons=reasons,
         ))
     return sorted(result, key=lambda plan: plan.total_score, reverse=True)

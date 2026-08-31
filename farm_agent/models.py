@@ -25,6 +25,16 @@ class SellingPlan:
     liquidate_from_day: int = 27
     shed_pressure_limit: int = 80
     impact_sorted: bool = False
+    # Optional product-level overrides.  Keeping these as immutable pairs
+    # preserves a hashable, serializable policy object while allowing a
+    # strategy to hold premium products longer than staple products.
+    product_minimum_price_ratios: tuple[tuple[str, float], ...] = ()
+
+    def minimum_ratio_for(self, product: str) -> float:
+        """Return a product override, falling back to the global threshold."""
+        return dict(self.product_minimum_price_ratios).get(
+            product, self.minimum_price_ratio
+        )
 
 
 @dataclass(frozen=True)
@@ -47,6 +57,11 @@ class AnimalPlan:
     # A genome-controlled operating reserve for feed-dependent herds.  Keep
     # the legacy value so existing policies retain their semantics.
     feed_reserve_days: int = 3
+    # Capital timing controls.  Defaults reproduce the original behaviour:
+    # buy as early as possible and fill the affordable deficit in one order.
+    earliest_purchase_day: int = 0
+    max_daily_purchase: int = 99
+    minimum_cash_after_purchase: int = 0
 
 
 @dataclass(frozen=True)
@@ -75,6 +90,16 @@ class ExecutionOptions:
     transport_priority: bool = False
     transport_priority_from_day: int | None = None
     value_gated_chains: bool = False
+    # Numeric scheduler controls live in ExecutionGenome.  These defaults
+    # exactly reproduce the legacy E2 utility formula.
+    deadline_weight: float = 1.0
+    travel_cost_weight: float = 4.0
+    task_switch_penalty: float = 0.0
+    persistent_task_bonus: float | None = None
+    transport_value_threshold: float = 0.0
+    reservation_strength: float = 1.0
+    day_end_feasibility_margin: int = 0
+    chain_commitment_hours: int = 0
 
 
 DEFAULT_EXECUTION = ExecutionOptions()
