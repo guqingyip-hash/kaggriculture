@@ -20,7 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from farm_agent.llm_handoff import audit_completed_loop
-from farm_agent.llm_genome_patch import apply_llm_genome_patch, patch_contract
+from farm_agent.llm_genome_patch import (
+    apply_llm_execution_patch,
+    apply_llm_genome_patch,
+    apply_llm_phase_patch,
+    patch_contract,
+    validate_experiment_budget_patch,
+    validate_search_space_patch,
+)
 from farm_agent.research_agents import OpenAICompatibleJsonModel
 
 
@@ -81,10 +88,13 @@ def _call_review(config: dict[str, str], audit: dict[str, Any]) -> tuple[dict[st
             "Use only supplied real-rollout evidence. Return JSON containing `review` with: "
             "decision (continue, pause, or stop), primary_bottleneck (macro, execution, interaction, insufficient_evidence, or none), "
             "next_high_level_hypothesis, required_controls, evidence_summary, next_source_questions, and reason; plus "
-            "an optional genome_patch object with a changes object. The supplied genome_patch_contract is absolute: do not "
-            "use forbidden fields, do not exceed the listed per-field step bounds, and change at most the allowed count. "
-            "If evidence does not justify a macro change, return genome_patch with an empty changes object. Do not propose "
-            "direct code edits or promote a surrogate-only candidate."
+            "an optional change_request object. It must choose exactly one change_layer: `macro`, `phase`, `execution`, or `search_space`. "
+            "For macro/phase/execution, provide a `changes` object and leave search_space empty. For search_space, provide a "
+            "search_space object with `mode` (expand or contract), `gene_groups`, and optional experiment_budget; leave changes empty. "
+            "Never modify more than one of these four layers in one request. "
+            "The supplied genome_patch_contract is absolute: respect every field and step bound. If evidence does not justify "
+            "a change, return an empty changes object and empty experiment_budget. Do not propose direct code edits or promote "
+            "a surrogate-only candidate."
         ),
         task="Audit the completed three-cycle phase-controller experiment and define the next bounded experiment.",
         payload=_review_payload(audit),
@@ -94,16 +104,38 @@ def _call_review(config: dict[str, str], audit: dict[str, Any]) -> tuple[dict[st
     missing = [key for key in required if not str(review.get(key, "")).strip()]
     if missing:
         raise ValueError("LLM review missing fields: " + ", ".join(missing))
-    patch = result.get("genome_patch", {})
-    changes = patch.get("changes", {}) if isinstance(patch, dict) else {}
+    patch = result.get("change_request", result.get("genome_patch", {}))
+    if not isinstance(patch, dict):
+        raise ValueError("LLM change_request must be an object")
+    layer = str(patch.get("change_layer", "macro"))
+    if layer not in {"macro", "phase", "execution", "search_space"}:
+        raise ValueError("LLM change_request must choose macro, phase, execution, or search_space")
+    changes = patch.get("changes", {})
+    search_space = patch.get("search_space", {})
+    if not isinstance(changes, dict):
+        raise ValueError("LLM change_request changes must be an object")
+    if layer == "search_space":
+        if changes:
+            raise ValueError("search_space proposal cannot also change macro or execution fields")
+        if not search_space:
+            return review, None
+        return review, {"change_layer": "search_space", "search_space": validate_search_space_patch(search_space)}
+    if search_space:
+        raise ValueError(f"{layer} proposal cannot also change search space")
     if not changes:
         return review, None
     incumbent = audit.get("incumbent")
     if not isinstance(incumbent, dict) or not isinstance(incumbent.get("genome"), dict):
         raise ValueError("LLM proposed a genome patch but no real incumbent is available")
-    _, applied_patch = apply_llm_genome_patch(incumbent["genome"], changes)
+    if layer == "macro":
+        _, applied_patch = apply_llm_genome_patch(incumbent["genome"], changes)
+    elif layer == "phase":
+        _, applied_patch = apply_llm_phase_patch(incumbent["genome"], changes)
+    else:
+        _, applied_patch = apply_llm_execution_patch(incumbent["genome"], changes)
     return review, {
         **applied_patch,
+        "change_layer": layer,
         "base_genome_id": incumbent.get("genome_id"),
         "base_score": incumbent.get("score"),
         "llm_hypothesis": str(patch.get("hypothesis", "")),

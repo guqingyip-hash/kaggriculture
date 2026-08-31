@@ -4,7 +4,11 @@ import unittest
 from dataclasses import asdict
 
 from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
-from farm_agent.unified_genome_v2 import unified_genome_v2_from_dict
+from farm_agent.unified_genome_v2 import (
+    BASELINE_UNIFIED_GENOME_V2,
+    UnifiedPolicyGenomeV2,
+    unified_genome_v2_from_dict,
+)
 
 
 class IslandEATests(unittest.TestCase):
@@ -50,7 +54,18 @@ class IslandEATests(unittest.TestCase):
             genome = unified_genome_v2_from_dict(row["genome"])
             self.assertEqual(asdict(genome), row["genome"])
 
+    def test_validated_llm_proposal_is_seeded_into_transfer_island(self):
+        proposal = UnifiedPolicyGenomeV2(**{
+            **asdict(BASELINE_UNIFIED_GENOME_V2), "target_cows": 4,
+        })
+        rows = IslandPopulationManager().initial_population(
+            20, seed=55, proposal_genomes=[proposal],
+        )
+        seeded = [row for row in rows if row["source_arm"] == "llm_validated_genome_patch"]
+        self.assertEqual(len(seeded), 1)
+        self.assertEqual(seeded[0]["island_id"], "transfer")
+        self.assertEqual(seeded[0]["genome"]["target_cows"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()
-
