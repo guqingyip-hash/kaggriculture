@@ -146,3 +146,21 @@ both satisfied, but it never falls back to bootstrap after a capital phase has
 already been committed. Macro labels record
 `strategy_compiler_version=compiler_v2_phase_controller`; they must not be
 aggregated with legacy direct-policy labels.
+
+## Mandatory LLM handoff after three completed cycles
+
+After a three-cycle phase-controller run, use
+`scripts/run_phase_controller_llm_handoff.py`.  It checks three hard gates
+before any external model receives a report:
+
+1. all requested cycles and all four rounds are completed;
+2. declared episode counts match label rows and both round-level and row-level
+   `agent_error_turns` are zero;
+3. every macro label belongs to `compiler_v2_phase_controller` and both macro
+   and execution surrogate artifacts exist.
+
+It never substitutes the offline deterministic review for this handoff. Copy
+`.env.example` to the ignored `.env` file and set the three
+`RESEARCH_LLM_*` values. The handoff process can wait for both the experiment
+and `.env`; once all gates and configuration are present it immediately writes
+the bounded LLM review to `llm_handoff.json` in the experiment directory.
