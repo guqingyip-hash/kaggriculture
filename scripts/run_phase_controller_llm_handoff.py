@@ -98,13 +98,13 @@ def _call_review(
             "Use only supplied real-rollout evidence. Return JSON containing `review` with: "
             "decision (continue, pause, or stop), primary_bottleneck (macro, execution, interaction, insufficient_evidence, or none), "
             "next_high_level_hypothesis, required_controls, evidence_summary, next_source_questions, and reason; plus "
-            "an optional change_request object. It must choose exactly one change_layer: `macro`, `phase`, `execution`, or `search_space`. "
+            "a REQUIRED change_request object. It must choose exactly one change_layer: `macro`, `phase`, `execution`, or `search_space`. "
             "For macro/phase/execution, provide a `changes` object and leave search_space empty. For search_space, provide a "
             "search_space object with `mode` (expand or contract), `gene_groups`, and optional experiment_budget; leave changes empty. "
             "Never modify more than one of these four layers in one request. "
             "The supplied genome_patch_contract is absolute: respect every field and step bound. If evidence does not justify "
-            "a change, return an empty changes object and empty experiment_budget. Do not propose direct code edits or promote "
-            "a surrogate-only candidate."
+            "a direct parameter change, select search_space and return a bounded expand/contract request instead. "
+            "Do not propose direct code edits or promote a surrogate-only candidate."
         ),
         task=(
             "Audit the completed phase-controller experiment together with any supplied matched-control evidence "
@@ -117,6 +117,8 @@ def _call_review(
     missing = [key for key in required if not str(review.get(key, "")).strip()]
     if missing:
         raise ValueError("LLM review missing fields: " + ", ".join(missing))
+    if "change_request" not in result and "genome_patch" not in result:
+        raise ValueError("LLM review must contain a change_request")
     patch = result.get("change_request", result.get("genome_patch", {}))
     if not isinstance(patch, dict):
         raise ValueError("LLM change_request must be an object")
@@ -131,12 +133,12 @@ def _call_review(
         if changes:
             raise ValueError("search_space proposal cannot also change macro or execution fields")
         if not search_space:
-            return review, None
+            raise ValueError("search_space proposal must contain a bounded request")
         return review, {"change_layer": "search_space", "search_space": validate_search_space_patch(search_space)}
     if search_space:
         raise ValueError(f"{layer} proposal cannot also change search space")
     if not changes:
-        return review, None
+        raise ValueError(f"{layer} proposal must contain one or more bounded changes")
     incumbent = audit.get("incumbent")
     if not isinstance(incumbent, dict) or not isinstance(incumbent.get("genome"), dict):
         raise ValueError("LLM proposed a genome patch but no real incumbent is available")
