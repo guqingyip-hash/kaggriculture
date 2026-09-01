@@ -195,6 +195,7 @@ def _run_execution_patch_cycle(record: dict[str, Any], args: argparse.Namespace)
         subprocess.run([sys.executable, *items], cwd=ROOT, check=True)
 
     r1_manifest, r1_labels, r1_aggregate = (out / "execution_r1_manifest.json", out / "execution_r1_labels.jsonl", out / "execution_r1_aggregate.json")
+    r2_manifest, r2_labels, r2_aggregate = (out / "execution_r2_manifest.json", out / "execution_r2_labels.jsonl", out / "execution_r2_aggregate.json")
     if not r1_manifest.exists():
         call("scripts/build_execution_patch_experiment.py", str(review), "--seeds", str(args.seeds), "--start-seed", str(args.start_seed), "--output", str(r1_manifest))
     call("scripts/collect_execution_matched.py", str(r1_manifest), "--output", str(r1_labels), "--resume")
@@ -204,7 +205,6 @@ def _run_execution_patch_cycle(record: dict[str, Any], args: argparse.Namespace)
     # the 40-seed budget.  A positive result must clear held-out before it can
     # affect the next controller request.
     if bool(r1["candidate_beats_baseline"]):
-        r2_manifest, r2_labels, r2_aggregate = (out / "execution_r2_manifest.json", out / "execution_r2_labels.jsonl", out / "execution_r2_aggregate.json")
         if not r2_manifest.exists():
             call("scripts/build_execution_patch_experiment.py", str(review), "--seeds", "40", "--start-seed", str(args.start_seed + 10_000), "--output", str(r2_manifest))
         call("scripts/collect_execution_matched.py", str(r2_manifest), "--output", str(r2_labels), "--resume")
@@ -212,7 +212,7 @@ def _run_execution_patch_cycle(record: dict[str, Any], args: argparse.Namespace)
     else:
         # Preserve a uniform R2 evidence path without pretending R1 was a
         # held-out win.  It is deliberately marked as rejected.
-        _write(out / "execution_r2_aggregate.json", {**r1, "held_out": False, "candidate_beats_baseline": False})
+        _write(r2_aggregate, {**r1, "held_out": False, "candidate_beats_baseline": False})
         r2_labels.write_text(r1_labels.read_text(encoding="utf-8"), encoding="utf-8")
     _write(state_path, {"status": "completed", "r1": str(r1_aggregate.resolve()), "r2": str((out / "execution_r2_aggregate.json").resolve())})
     return {"status": "completed", "stop_reason": None, "completed_rounds": ["execution_r1", "execution_r2"]}
