@@ -354,15 +354,29 @@ class IslandPopulationManager:
             else:
                 selected = rng.sample(names, min(count, len(names)))
             for name in selected:
-                values[name] = rng.choice(phase_choices[name])
+                # A phase operator must be a real perturbation.  Selecting
+                # the incumbent value here made a one-parent population far
+                # smaller than its declared candidate budget.
+                options = [value for value in phase_choices[name] if value != values[name]]
+                values[name] = rng.choice(options or phase_choices[name])
             return _with_executor(repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values)), self.fixed_executor)
 
         def candidate(arm: str) -> UnifiedPolicyGenomeV2:
             parent = rng.choice(parents)
             if arm == "local_mutation":
-                return random_phase(parent, count=rng.choice((1, 1, 2)))
+                # A seven-field controller has too few one-field neighbours
+                # to supply a 40% quota of a 1,000-candidate R1.  Two or
+                # three small changes remain local while making the declared
+                # budget feasible and auditable.
+                return random_phase(parent, count=rng.choice((2, 2, 3)))
             if arm == "recombination":
-                other = rng.choice(parents); values = asdict(parent); other_values = asdict(other)
+                # In an R1 phase experiment there is often just one audited
+                # incumbent.  Create two independent phase variants first;
+                # recombining the incumbent with itself cannot explore.
+                left = random_phase(parent, count=2)
+                right_parent = rng.choice(parents) if len(parents) > 1 else parent
+                right = random_phase(right_parent, count=2)
+                values = asdict(left); other_values = asdict(right)
                 for name in PHASE_CONTROL_FIELDS:
                     values[name] = rng.choice((values[name], other_values[name]))
                 return _with_executor(repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values)), self.fixed_executor)

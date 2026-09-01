@@ -106,6 +106,16 @@ class IslandEATests(unittest.TestCase):
         }
         self.assertEqual(counts, policy.quotas(100))
 
+    def test_phase_population_can_fill_a_large_single_parent_budget(self):
+        rows = IslandPopulationManager().phase_control_population(
+            BASELINE_UNIFIED_GENOME_V2,
+            size=1_000,
+            seed=93,
+            variation_policy=variation_policy_by_name("balanced_v1"),
+        )
+        self.assertEqual(len(rows), 1_000)
+        self.assertEqual(len({str(row["genome"]) for row in rows}), 1_000)
+
 
 if __name__ == "__main__":
     unittest.main()
