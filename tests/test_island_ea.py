@@ -6,6 +6,7 @@ from dataclasses import asdict
 from farm_agent.island_ea import (
     EXECUTION_CONTROL_FIELDS, ISLAND_NAMES, MACRO_CONTROL_FIELDS,
     PHASE_CONTROL_FIELDS, IslandPopulationManager,
+    select_variation_quota_rows, variation_policy_by_name,
 )
 from farm_agent.unified_genome_v2 import (
     BASELINE_UNIFIED_GENOME_V2,
@@ -84,6 +85,26 @@ class IslandEATests(unittest.TestCase):
             values = row["genome"]
             for name in fixed:
                 self.assertEqual(values[name], getattr(base, name), name)
+
+    def test_surrogate_prefilter_preserves_variation_policy_quotas(self):
+        policy = variation_policy_by_name("explore_v1")
+        rows = IslandPopulationManager().macro_control_population(
+            BASELINE_UNIFIED_GENOME_V2,
+            size=100,
+            seed=92,
+            variation_policy=policy,
+        )
+        selected = select_variation_quota_rows(
+            rows,
+            size=100,
+            policy=policy,
+            score=lambda row: float(row["genome_id"]),
+        )
+        counts = {
+            arm: sum(str(row["source_arm"]).endswith(arm) for row in selected)
+            for arm in policy.quotas(100)
+        }
+        self.assertEqual(counts, policy.quotas(100))
 
 
 if __name__ == "__main__":

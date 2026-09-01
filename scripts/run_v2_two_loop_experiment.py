@@ -98,11 +98,11 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
             elif macro_review:
                 _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--macro-only-incumbent-review", str(macro_review), "--output", str(population))
             elif llm_patch:
-                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--llm-genome-patch", str(llm_patch), "--output", str(population))
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--llm-genome-patch", str(llm_patch), "--output", str(population))
             elif source and source.exists():
-                _run("scripts/build_island_population.py", "--source-labels", str(source), "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+                _run("scripts/build_island_population.py", "--source-labels", str(source), "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--output", str(population))
             else:
-                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--output", str(population))
         # Always repair and then assert.  A previous failed build may have
         # left a population file behind before the old code reached its
         # force-executor step.

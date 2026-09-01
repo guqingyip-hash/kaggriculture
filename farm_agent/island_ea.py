@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import asdict, dataclass, fields
 import random
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from .unified_genome_v2 import (
     PRODUCTS,
@@ -77,6 +77,32 @@ def variation_policy_by_name(name: str) -> VariationPolicy:
         return policies[name]
     except KeyError as error:
         raise ValueError("unknown variation policy: " + name) from error
+
+
+def variation_arm(source_arm: str) -> str:
+    """Recover the immutable variation mechanism from a population row."""
+    for arm in asdict(BALANCED_VARIATION_POLICY):
+        if str(source_arm).endswith(arm):
+            return arm
+    raise ValueError("population row has no recognized variation arm: " + str(source_arm))
+
+
+def select_variation_quota_rows(
+    rows: Iterable[dict[str, Any]], *, size: int,
+    score: Callable[[dict[str, Any]], float], policy: VariationPolicy,
+) -> list[dict[str, Any]]:
+    """Keep R2 surrogate filtering from collapsing all candidates to one arm."""
+    quotas = policy.quotas(size)
+    grouped: dict[str, list[dict[str, Any]]] = {arm: [] for arm in quotas}
+    for row in rows:
+        grouped[variation_arm(str(row.get("source_arm", "")))].append(row)
+    selected: list[dict[str, Any]] = []
+    for arm, quota in quotas.items():
+        ranked = sorted(grouped[arm], key=score, reverse=True)
+        if len(ranked) < quota:
+            raise ValueError(f"variation arm {arm} has {len(ranked)} candidates but needs {quota}")
+        selected.extend(ranked[:quota])
+    return selected
 
 
 def annealed_variation_policy(iteration: int, *, period: int = 20) -> VariationPolicy:
@@ -321,7 +347,7 @@ class IslandPopulationManager:
         }
 
         def random_phase(parent: UnifiedPolicyGenomeV2, *, count: int | None = None) -> UnifiedPolicyGenomeV2:
-            values = asdict(rng.choice(parents))
+            values = asdict(parent)
             names = list(phase_choices)
             if count is None:
                 selected = names

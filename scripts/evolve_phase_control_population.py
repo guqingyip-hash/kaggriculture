@@ -20,7 +20,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from farm_agent.island_ea import ISLAND_NAMES, PHASE_CONTROL_FIELDS, IslandPopulationManager, variation_policy_by_name
+from farm_agent.island_ea import PHASE_CONTROL_FIELDS, IslandPopulationManager, select_variation_quota_rows, variation_policy_by_name
 from farm_agent.unified_genome_v2 import SCHEMA_VERSION, unified_genome_v2_from_dict
 from farm_agent.unified_surrogate_v2 import predict
 
@@ -62,7 +62,7 @@ def main() -> None:
     parser.add_argument("--variation-policy", default="balanced_v1")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.size < len(ISLAND_NAMES) or args.parent_count < 1 or args.pool_multiplier < 1:
+    if args.size < 1 or args.parent_count < 1 or args.pool_multiplier < 1:
         parser.error("size, parent-count and pool-multiplier are too small")
 
     labels = _rows(args.labels)
@@ -76,14 +76,13 @@ def main() -> None:
         parents[0], parent_genomes=parents[1:], size=args.size * args.pool_multiplier, seed=args.seed,
         variation_policy=variation_policy_by_name(args.variation_policy),
     )
-    quotas = {name: args.size // len(ISLAND_NAMES) for name in ISLAND_NAMES}
-    for name in ISLAND_NAMES[:args.size % len(ISLAND_NAMES)]:
-        quotas[name] += 1
-    chosen: list[dict[str, Any]] = []
-    for island in ISLAND_NAMES:
-        candidates = [row for row in pool if row["island_id"] == island]
-        candidates.sort(key=lambda row: predict(artifact["regression"], row["genome"]), reverse=True)
-        chosen.extend(candidates[:quotas[island]])
+    variation_policy = variation_policy_by_name(args.variation_policy)
+    chosen = select_variation_quota_rows(
+        pool,
+        size=args.size,
+        policy=variation_policy,
+        score=lambda row: predict(artifact["regression"], row["genome"]),
+    )
     for genome_id, row in enumerate(chosen):
         row["genome_id"] = genome_id
         row["generation"] = 1
@@ -93,11 +92,15 @@ def main() -> None:
         "policy_schema_version": SCHEMA_VERSION,
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "seed": args.seed, "generation": 1, "size": len(chosen),
-        "fixed_executor": args.fixed_executor, "islands": list(ISLAND_NAMES),
+        "fixed_executor": args.fixed_executor,
         "variation_policy": args.variation_policy,
         "phase_only": True, "phase_fields": list(PHASE_CONTROL_FIELDS),
         "labels": str(args.labels.resolve()), "surrogate": str(args.surrogate.resolve()),
         "parent_count": len(parents), "pool_size": len(pool), "rows": chosen,
+        "variation_arm_counts": {
+            arm: sum(str(row["source_arm"]).endswith(arm) for row in chosen)
+            for arm in variation_policy.quotas(args.size)
+        },
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")

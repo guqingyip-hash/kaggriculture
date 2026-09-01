@@ -84,12 +84,17 @@ class OptimizationLoopState:
     updated_at: str = field(default_factory=_now)
 
     def __post_init__(self) -> None:
+        # Older checkpoints predate search_mode and may deserialize it as null.
+        if self.search_mode is None:
+            self.search_mode = "annealed"
         if not self.loop_id.strip() or not self.output_dir.strip():
             raise ValueError("loop_id and output_dir cannot be empty")
         if self.stage not in STAGES:
             raise ValueError(f"unknown loop stage: {self.stage}")
         if self.iteration < 0:
             raise ValueError("iteration cannot be negative")
+        if self.search_mode not in {"annealed", "fine"}:
+            raise ValueError("unknown search mode: " + str(self.search_mode))
 
     def event(self, name: str, **details: Any) -> None:
         self.events.append({"at": _now(), "event": name, **details})
