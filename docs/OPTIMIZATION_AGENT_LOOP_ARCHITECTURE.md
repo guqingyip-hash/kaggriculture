@@ -14,6 +14,10 @@ real R1 rollout -> audit -> surrogate ranking -> real R2 rollout
 The durable controller is
 `scripts/run_optimization_agent_loop.py`.  Its checkpoint is
 `loop_state.json`; `status.json` is a human-readable current-status mirror.
+The default macro/phase rollout budget uses eight workers.  A 128-episode
+local smoke on the target machine completed with unique episode IDs and zero
+Agent errors.  The paired execution collector remains serial by design until
+its JSONL writer is upgraded to a safe parallel merge.
 
 ## The four isolated experiment layers
 

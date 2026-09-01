@@ -1,7 +1,7 @@
 param(
     [string]$OutputDir = "runs\optimization_agent_loop",
     [string]$BootstrapReview = "runs\execution_incumbent_e2e6_20260901\llm_review_after_incumbent.json",
-    [int]$Workers = 4
+    [int]$Workers = 8
 )
 
 $ErrorActionPreference = "Stop"

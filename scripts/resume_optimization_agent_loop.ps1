@@ -1,6 +1,6 @@
 param(
     [string]$OutputDir = "runs\optimization_agent_loop",
-    [int]$Workers = 4
+    [int]$Workers = 8
 )
 
 $ErrorActionPreference = "Stop"

@@ -249,7 +249,7 @@ def main() -> int:
     parser.add_argument("--macro-r1", type=int, default=1000); parser.add_argument("--macro-r2", type=int, default=500)
     parser.add_argument("--execution-r1", type=int, default=10); parser.add_argument("--execution-r2", type=int, default=10)
     parser.add_argument("--seeds", type=int, default=2); parser.add_argument("--start-seed", type=int, default=73000); parser.add_argument("--seed-stride", type=int, default=100)
-    parser.add_argument("--opponents", nargs="+", default=["pass", "random"]); parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--opponents", nargs="+", default=["pass", "random"]); parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--heldout-seeds", type=int, default=40)
     parser.add_argument("--source-labels")
     args = parser.parse_args()
