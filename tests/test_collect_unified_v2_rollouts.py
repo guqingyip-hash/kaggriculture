@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.collect_unified_v2_rollouts import completed
+from scripts.collect_unified_v2_rollouts import _pid_is_alive, completed
 
 
 class CollectorIntegrityTests(unittest.TestCase):
@@ -23,6 +23,9 @@ class CollectorIntegrityTests(unittest.TestCase):
             path.write_text('{"episode_id":"ok"}\n{"episode_id":', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "invalid label row"):
                 completed(path)
+
+    def test_pid_liveness_rejects_an_impossible_pid(self):
+        self.assertFalse(_pid_is_alive(999_999_999))
 
 
 if __name__ == "__main__":

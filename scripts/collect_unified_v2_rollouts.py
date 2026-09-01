@@ -51,6 +51,26 @@ def completed(path: Path) -> set[str]:
     return {str(record["episode_id"]) for record in _valid_records(path)}
 
 
+def _pid_is_alive(pid: int) -> bool:
+    """Return whether a process exists without Unix-only ``kill(..., 0)``."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        query_limited_information = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(query_limited_information, False, pid)
+        if not handle:
+            return False
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 @contextmanager
 def output_lock(output: Path):
     """Prevent concurrent resume processes from appending duplicate labels."""
@@ -62,8 +82,10 @@ def output_lock(output: Path):
         # alive.  Recover only that unambiguous stale-lock case.
         try:
             owner = int(lock.read_text(encoding="ascii").strip())
-            os.kill(owner, 0)
-        except (ValueError, ProcessLookupError):
+            active = _pid_is_alive(owner)
+        except ValueError:
+            active = False
+        if not active:
             stale = lock.with_suffix(lock.suffix + ".stale")
             lock.replace(stale)
             descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
