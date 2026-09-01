@@ -88,8 +88,14 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         labels = out / "macro_r1_labels.jsonl"
         surrogate = out / "macro_r1_surrogate.json"
         source = Path(parameters["source_v1_labels"]) if parameters.get("source_v1_labels") else None
+        phase_review = parameters.get("phase_only_incumbent_review")
+        llm_patch = parameters.get("llm_genome_patch")
         if not population.exists():
-            if source and source.exists():
+            if phase_review:
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--phase-only-incumbent-review", str(phase_review), "--output", str(population))
+            elif llm_patch:
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--llm-genome-patch", str(llm_patch), "--output", str(population))
+            elif source and source.exists():
                 _run("scripts/build_island_population.py", "--source-labels", str(source), "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
             else:
                 _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
@@ -111,7 +117,10 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         population = out / "macro_r2_population.json"
         labels_r2 = out / "macro_r2_labels.jsonl"
         surrogate_r2 = out / "macro_r2_surrogate.json"
-        _run("scripts/evolve_island_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--generation", "1", "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+        if parameters.get("phase_only_incumbent_review"):
+            _run("scripts/evolve_phase_control_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+        else:
+            _run("scripts/evolve_island_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--generation", "1", "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
         _assert_fixed_executor(population, manifest.fixed_executor_id)
         collect = ["scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *opponents, "--seeds", str(seed_count), "--start-seed", str(start_seed), "--output", str(labels_r2), "--resume", "--workers", str(rollout_workers)]
         if len(manifest.seats) == 1:

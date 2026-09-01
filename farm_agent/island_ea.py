@@ -212,11 +212,13 @@ class IslandPopulationManager:
         *,
         size: int,
         seed: int,
+        parent_genomes: Iterable[UnifiedPolicyGenomeV2] = (),
     ) -> list[dict[str, Any]]:
         """Expand only phase-controller genes around one audited incumbent."""
         if size < len(ISLAND_NAMES):
             raise ValueError("population size must be at least four")
         base = _with_executor(incumbent, self.fixed_executor)
+        parents = [base, *(_with_executor(parent, self.fixed_executor) for parent in parent_genomes)]
         rng = random.Random(seed)
         quotas = _quota(size)
         rows: list[dict[str, Any]] = []
@@ -233,7 +235,7 @@ class IslandPopulationManager:
             })
 
         def mutate_phase() -> UnifiedPolicyGenomeV2:
-            values = asdict(base)
+            values = asdict(rng.choice(parents))
             values.update({
                 "cash_to_hire_threshold": rng.choice((0, *range(500, 3001, 250))),
                 "cash_to_land_threshold": rng.choice((0, *range(1000, 4001, 250))),
