@@ -55,6 +55,23 @@ class LLMGenomePatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_experiment_budget_patch({"rollout_workers": 99})
 
+    def test_same_value_patch_is_rejected_as_a_noop(self) -> None:
+        with self.assertRaisesRegex(ValueError, "actual change"):
+            apply_llm_genome_patch(
+                BASELINE_UNIFIED_GENOME_V2,
+                {"target_cows": BASELINE_UNIFIED_GENOME_V2.target_cows},
+            )
+        with self.assertRaisesRegex(ValueError, "actual change"):
+            apply_llm_phase_patch(
+                BASELINE_UNIFIED_GENOME_V2,
+                {"endgame_horizon": BASELINE_UNIFIED_GENOME_V2.endgame_horizon},
+            )
+        with self.assertRaisesRegex(ValueError, "actual change"):
+            apply_llm_execution_patch(
+                BASELINE_UNIFIED_GENOME_V2,
+                {"executor_profile": BASELINE_UNIFIED_GENOME_V2.executor_profile},
+            )
+
     def test_search_space_patch_expands_or_contracts_one_named_scope(self) -> None:
         proposal = validate_search_space_patch({
             "mode": "expand",

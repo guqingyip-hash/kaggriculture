@@ -138,7 +138,10 @@ def apply_llm_genome_patch(
     altered = {
         field: {"from": asdict(genome)[field], "to": candidate_values[field]}
         for field in applied
+        if candidate_values[field] != asdict(genome)[field]
     }
+    if not altered:
+        raise ValueError("genome patch must contain at least one actual change")
     if any(candidate_values[field] != value for field, value in applied.items()):
         raise ValueError("genome patch violates a coupled genome constraint after repair")
     return candidate, {
@@ -179,13 +182,17 @@ def apply_llm_phase_patch(
     candidate_values = asdict(candidate)
     if any(candidate_values[field] != value for field, value in applied.items()):
         raise ValueError("phase patch violates a schema constraint after repair")
+    altered = {
+        field: {"from": asdict(genome)[field], "to": candidate_values[field]}
+        for field in applied
+        if candidate_values[field] != asdict(genome)[field]
+    }
+    if not altered:
+        raise ValueError("phase patch must contain at least one actual change")
     return candidate, {
         "schema": "llm_bounded_phase_patch_v1",
         "fixed_executor": fixed_executor,
-        "changed_fields": {
-            field: {"from": asdict(genome)[field], "to": candidate_values[field]}
-            for field in applied
-        },
+        "changed_fields": altered,
         "candidate_genome": candidate_values,
     }
 
@@ -225,12 +232,16 @@ def apply_llm_execution_patch(
     candidate_values = asdict(candidate)
     if any(candidate_values[field] != value for field, value in applied.items()):
         raise ValueError("execution patch violates a schema constraint after repair")
+    altered = {
+        field: {"from": asdict(genome)[field], "to": candidate_values[field]}
+        for field in applied
+        if candidate_values[field] != asdict(genome)[field]
+    }
+    if not altered:
+        raise ValueError("execution patch must contain at least one actual change")
     return candidate, {
         "schema": "llm_bounded_execution_patch_v1",
-        "changed_fields": {
-            field: {"from": asdict(genome)[field], "to": candidate_values[field]}
-            for field in applied
-        },
+        "changed_fields": altered,
         "candidate_genome": candidate_values,
     }
 

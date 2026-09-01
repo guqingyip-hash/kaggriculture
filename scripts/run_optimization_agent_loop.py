@@ -140,7 +140,13 @@ def _dotenv(path: Path) -> dict[str, str]:
     return result
 
 
-def _review_change(record: dict[str, Any], evidence: dict[str, Any], env_file: Path) -> dict[str, Any]:
+def _review_change(
+    record: dict[str, Any],
+    evidence: dict[str, Any],
+    env_file: Path,
+    *,
+    retry_reason: str | None = None,
+) -> dict[str, Any]:
     if record.get("execution_patch"):
         source = _read(Path(record["source_review_path"]))
         incumbent = source.get("audit", {}).get("incumbent", {})
@@ -154,11 +160,18 @@ def _review_change(record: dict[str, Any], evidence: dict[str, Any], env_file: P
     if any(not env.get(name) for name in needed):
         raise ValueError("missing LLM configuration in .env")
     model = OpenAICompatibleJsonModel(base_url=env[needed[0]], api_key=env[needed[1]], model=env[needed[2]])
+    retry_instruction = ""
+    if retry_reason:
+        retry_instruction = (
+            " Your immediately previous proposal was rejected because "
+            f"{retry_reason}. Return a fresh request with at least one actual field "
+            "change; if no numeric change is justified, select search_space instead."
+        )
     response = model.complete_json(
         system=("You are a bounded optimization research controller. Return JSON with one mandatory change_request. "
                 "Choose exactly one layer macro, phase, execution, or search_space. Do not propose code edits. "
                 "For macro/phase/execution include numeric changes; for search_space include mode and gene_groups."),
-        task="Choose the next causally isolated experiment using only real rollout evidence.",
+        task="Choose the next causally isolated experiment using only real rollout evidence." + retry_instruction,
         payload={"evidence": evidence, "incumbent": incumbent, "contract": patch_contract()},
     )
     requested = response.get("change_request", response)
@@ -184,6 +197,40 @@ def _review_change(record: dict[str, Any], evidence: dict[str, Any], env_file: P
     path = Path(record["output_dir"]) / "llm_review.json"; _write(path, artifact)
     patch["source_review_path"] = str(path.resolve())
     return {"change_request": patch, "artifact": str(path.resolve())}
+
+
+def _is_noop_patch_error(error: Exception) -> bool:
+    """Return true only for a bounded review with no actionable delta.
+
+    Invalid fields, schema violations and network failures remain safety pauses.
+    A no-op is different: it is safe to re-ask the Review Agent and, if it
+    still cannot act, schedule a documented exploration-only experiment.
+    """
+    return isinstance(error, ValueError) and "must contain at least one" in str(error)
+
+
+def _noop_recovery_review(record: dict[str, Any], error: Exception) -> dict[str, Any]:
+    """Create an auditable bounded fallback after two no-op review attempts."""
+    source = record.get("source_review_path")
+    if not source:
+        raise ValueError("no-op recovery requires the audited source review")
+    change = {
+        "change_layer": "search_space",
+        "search_space": {
+            "mode": "expand",
+            "gene_groups": ["livestock", "crop_market"],
+            "experiment_budget": {},
+        },
+        "source_review_path": str(Path(source).resolve()),
+        "recovery": {
+            "kind": "llm_noop_fallback",
+            "reason": str(error),
+            "fixed_layers": ["phase", "execution"],
+        },
+    }
+    artifact_path = Path(record["output_dir"]) / "llm_noop_recovery.json"
+    _write(artifact_path, {"schema": "optimization_loop_noop_recovery_v1", "change_request": change})
+    return {"change_request": change, "artifact": str(artifact_path.resolve()), "recovery": change["recovery"]}
 
 
 def _run_execution_patch_cycle(record: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
@@ -302,6 +349,24 @@ def main() -> int:
                 review = _review_change(state.current_cycle or {}, (state.current_cycle or {}).get("evidence", {}), ROOT / ".env")
                 state.complete_review(review); state.checkpoint(state_path); _status(status_path, state)
             except Exception as exc:
+                if _is_noop_patch_error(exc):
+                    try:
+                        review = _review_change(
+                            state.current_cycle or {},
+                            (state.current_cycle or {}).get("evidence", {}),
+                            ROOT / ".env",
+                            retry_reason=str(exc),
+                        )
+                        state.event("review_noop_recovered_by_llm", message=str(exc))
+                    except Exception as retry_exc:
+                        if not _is_noop_patch_error(retry_exc):
+                            state.stage, state.stop_reason = "paused", f"review_adapter_error:{type(retry_exc).__name__}"
+                            state.event("safe_pause", reason=state.stop_reason, message=str(retry_exc)); state.checkpoint(state_path); _status(status_path, state)
+                            continue
+                        review = _noop_recovery_review(state.current_cycle or {}, retry_exc)
+                        state.event("review_noop_recovered_by_fallback", message=str(retry_exc))
+                    state.complete_review(review); state.checkpoint(state_path); _status(status_path, state)
+                    continue
                 state.stage, state.stop_reason = "paused", f"review_adapter_error:{type(exc).__name__}"
                 state.event("safe_pause", reason=state.stop_reason, message=str(exc)); state.checkpoint(state_path); _status(status_path, state)
     print(json.dumps({"state": str(state_path), "status": state.stage, "reason": state.stop_reason}, ensure_ascii=False))
