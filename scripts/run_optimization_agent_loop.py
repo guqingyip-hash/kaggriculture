@@ -370,6 +370,13 @@ def main() -> int:
             state.stage, state.stop_reason = "review_cycle", None
             state.event("review_retry_requested")
             state.checkpoint(state_path); _status(status_path, state)
+        elif args.resume and state.stage == "paused" and str(state.stop_reason).startswith("runner_exception:"):
+            # The inner runner persists a round checkpoint.  A manual or
+            # power-loss restart may therefore resume only the unfinished
+            # episodes, but never bypass a data-integrity pause.
+            state.stage, state.stop_reason = "run_cycle", None
+            state.event("runner_retry_requested")
+            state.checkpoint(state_path); _status(status_path, state)
     else:
         if not args.bootstrap_review:
             parser.error("first start requires --bootstrap-review")

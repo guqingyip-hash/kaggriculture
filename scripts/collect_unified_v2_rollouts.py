@@ -4,7 +4,9 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -23,14 +25,59 @@ from farm_agent.unified_genome_v2 import (
 from scripts.evaluate import RUNS_DIR, resolve_opponents
 
 
-def completed(path: Path) -> set[str]:
+def _valid_records(path: Path) -> list[dict[str, Any]]:
+    """Read a label file strictly; malformed evidence must never reach a model."""
     if not path.exists():
-        return set()
-    return {
-        str(json.loads(line)["episode_id"])
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    }
+        return []
+    records: list[dict[str, Any]] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+            episode_id = str(record["episode_id"])
+        except (json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"invalid label row at {path}:{line_number}") from error
+        if not episode_id:
+            raise ValueError(f"empty episode_id at {path}:{line_number}")
+        records.append(record)
+    ids = [str(record["episode_id"]) for record in records]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"duplicate episode_id values in {path}; quarantine and rerun this round")
+    return records
+
+
+def completed(path: Path) -> set[str]:
+    return {str(record["episode_id"]) for record in _valid_records(path)}
+
+
+@contextmanager
+def output_lock(output: Path):
+    """Prevent concurrent resume processes from appending duplicate labels."""
+    lock = output.with_suffix(output.suffix + ".lock")
+    try:
+        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError as error:
+        # A sudden power loss leaves a lock file, but cannot leave its PID
+        # alive.  Recover only that unambiguous stale-lock case.
+        try:
+            owner = int(lock.read_text(encoding="ascii").strip())
+            os.kill(owner, 0)
+        except (ValueError, ProcessLookupError):
+            stale = lock.with_suffix(lock.suffix + ".stale")
+            lock.replace(stale)
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        else:
+            raise RuntimeError(f"collector already owns {output}; refusing concurrent append") from error
+    try:
+        os.write(descriptor, str(os.getpid()).encode("ascii"))
+        os.close(descriptor)
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def run_episode(task: tuple[dict[str, Any], str, str, int, int]) -> dict[str, Any]:
@@ -103,47 +150,55 @@ def main() -> None:
         raise ValueError("population is not a unified_v2 population")
     rows = payload["rows"][:args.limit] if args.limit is not None else payload["rows"]
     opponents = resolve_opponents(args.opponents, RUNS_DIR / "opponents")
-    done = completed(args.output) if args.resume else set()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    tasks: list[tuple[dict[str, Any], str, str, int, int]] = []
-    for row in rows:
-        genome_id = int(row["genome_id"])
-        for opponent_name, opponent_spec in opponents:
-            for seed in range(args.start_seed, args.start_seed + args.seeds):
-                seats = (
-                    (int(hashlib.sha256(
-                        f"{genome_id}|{opponent_name}|{seed}".encode()
-                    ).hexdigest()[:8], 16) % 2,)
-                    if args.single_balanced_seat else (0, 1)
-                )
-                for seat in seats:
-                    episode_id = f"v2_g{genome_id}__{opponent_name}__s{seed}__seat{seat}"
-                    if episode_id not in done:
-                        tasks.append((row, opponent_name, opponent_spec, seed, seat))
+
+    def pending_tasks(done: set[str]) -> list[tuple[dict[str, Any], str, str, int, int]]:
+        tasks: list[tuple[dict[str, Any], str, str, int, int]] = []
+        for row in rows:
+            genome_id = int(row["genome_id"])
+            for opponent_name, opponent_spec in opponents:
+                for seed in range(args.start_seed, args.start_seed + args.seeds):
+                    seats = (
+                        (int(hashlib.sha256(
+                            f"{genome_id}|{opponent_name}|{seed}".encode()
+                        ).hexdigest()[:8], 16) % 2,)
+                        if args.single_balanced_seat else (0, 1)
+                    )
+                    for seat in seats:
+                        episode_id = f"v2_g{genome_id}__{opponent_name}__s{seed}__seat{seat}"
+                        if episode_id not in done:
+                            tasks.append((row, opponent_name, opponent_spec, seed, seat))
+        return tasks
 
     def write_record(stream, record: dict[str, Any]) -> None:
         stream.write(json.dumps(record, sort_keys=True) + "\n")
         stream.flush()
+        os.fsync(stream.fileno())
         print(json.dumps({
             "episode_id": record["episode_id"],
             "score_difference": record["score_difference"],
             "errors": record["agent_error_turns"],
         }), flush=True)
 
-    with args.output.open("a" if args.resume else "w", encoding="utf-8") as stream:
-        if args.workers == 1:
-            for task in tasks:
-                write_record(stream, run_episode(task))
-        else:
-            try:
-                with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as pool:
-                    futures = [pool.submit(run_episode, task) for task in tasks]
-                    for future in concurrent.futures.as_completed(futures):
-                        write_record(stream, future.result())
-            except PermissionError:
-                print("parallel workers unavailable; falling back to sequential collection", flush=True)
+    with output_lock(args.output):
+        done = completed(args.output) if args.resume else set()
+        tasks = pending_tasks(done)
+        with args.output.open("a" if args.resume else "w", encoding="utf-8") as stream:
+            if args.workers == 1:
                 for task in tasks:
                     write_record(stream, run_episode(task))
+            else:
+                try:
+                    with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as pool:
+                        futures = [pool.submit(run_episode, task) for task in tasks]
+                        for future in concurrent.futures.as_completed(futures):
+                            write_record(stream, future.result())
+                except PermissionError:
+                    print("parallel workers unavailable; falling back to sequential collection", flush=True)
+                    for task in tasks:
+                        write_record(stream, run_episode(task))
+        # Re-read strictly before returning control to the surrogate trainer.
+        completed(args.output)
     print(f"Labels saved to: {args.output.resolve()}")
 
 
