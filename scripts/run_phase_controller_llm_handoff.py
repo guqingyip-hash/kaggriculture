@@ -61,8 +61,11 @@ def _llm_config(env_file: Path) -> dict[str, str]:
     return {name: os.environ.get(name) or dotenv.get(name, "") for name in names}
 
 
-def _review_payload(audit: dict[str, Any]) -> dict[str, Any]:
-    return {
+def _review_payload(
+    audit: dict[str, Any],
+    additional_evidence: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = {
         "audit_checks": audit["checks"],
         "compiler_versions": audit["compiler_versions"],
         "rounds": audit["rounds"],
@@ -74,9 +77,16 @@ def _review_payload(audit: dict[str, Any]) -> dict[str, Any]:
             "without new real rollout evidence."
         ),
     }
+    if additional_evidence is not None:
+        payload["additional_control_evidence"] = additional_evidence
+    return payload
 
 
-def _call_review(config: dict[str, str], audit: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+def _call_review(
+    config: dict[str, str],
+    audit: dict[str, Any],
+    additional_evidence: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
     model = OpenAICompatibleJsonModel(
         base_url=config["RESEARCH_LLM_BASE_URL"],
         api_key=config["RESEARCH_LLM_API_KEY"],
@@ -96,8 +106,11 @@ def _call_review(config: dict[str, str], audit: dict[str, Any]) -> tuple[dict[st
             "a change, return an empty changes object and empty experiment_budget. Do not propose direct code edits or promote "
             "a surrogate-only candidate."
         ),
-        task="Audit the completed three-cycle phase-controller experiment and define the next bounded experiment.",
-        payload=_review_payload(audit),
+        task=(
+            "Audit the completed phase-controller experiment together with any supplied matched-control evidence "
+            "and define the next bounded experiment. Treat matched controls as stronger evidence than older small samples."
+        ),
+        payload=_review_payload(audit, additional_evidence),
     )
     review = result.get("review", result)
     required = ("decision", "primary_bottleneck", "next_high_level_hypothesis")
@@ -148,6 +161,16 @@ def main() -> int:
     parser.add_argument("--experiment-dir", type=Path, required=True)
     parser.add_argument("--expected-cycles", type=int, default=3)
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
+    parser.add_argument(
+        "--additional-evidence",
+        type=Path,
+        help="Optional JSON evidence from a completed matched-control experiment.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="Optional path for the review artifact; defaults to <experiment-dir>/llm_handoff.json.",
+    )
     parser.add_argument("--wait", action="store_true")
     parser.add_argument("--wait-for-llm-config", action="store_true")
     parser.add_argument("--poll-seconds", type=int, default=60)
@@ -155,7 +178,19 @@ def main() -> int:
     if args.expected_cycles < 1 or args.poll_seconds < 1:
         parser.error("expected-cycles and poll-seconds must be positive")
 
-    output_path = args.experiment_dir / "llm_handoff.json"
+    output_path = args.output or args.experiment_dir / "llm_handoff.json"
+    additional_evidence: dict[str, Any] | None = None
+    if args.additional_evidence:
+        try:
+            loaded = json.loads(args.additional_evidence.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            parser.error(f"cannot read --additional-evidence: {exc}")
+        if not isinstance(loaded, dict):
+            parser.error("--additional-evidence must contain a JSON object")
+        additional_evidence = {
+            "path": str(args.additional_evidence),
+            "data": loaded,
+        }
     while True:
         audit = audit_completed_loop(args.experiment_dir, expected_cycles=args.expected_cycles)
         if not audit["passed"]:
@@ -183,7 +218,7 @@ def main() -> int:
 
         _write_json(output_path, {"status": "calling_llm", "updated_at": _now(), "audit": audit})
         try:
-            review, genome_patch = _call_review(config, audit)
+            review, genome_patch = _call_review(config, audit, additional_evidence)
         except Exception as exc:
             _write_json(output_path, {
                 "status": "failed_llm_review",
@@ -199,6 +234,7 @@ def main() -> int:
             "audit": audit,
             "review": review,
             "genome_patch": genome_patch,
+            "additional_evidence": additional_evidence,
         })
         return 0
 
