@@ -32,6 +32,16 @@ ISLAND_NAMES = (
     "exploration",
 )
 
+# This is deliberately separate from the general mutation operator.  A
+# phase-only experiment must preserve every macro and execution field so its
+# result identifies the causal effect of the phase controller alone.
+PHASE_CONTROL_FIELDS = (
+    "cash_to_hire_threshold", "cash_to_land_threshold",
+    "livestock_expansion_condition", "market_hold_condition",
+    "town_demand_switch_threshold", "endgame_horizon",
+    "workload_per_hand_limit",
+)
+
 
 def _quota(size: int) -> dict[str, int]:
     if size < len(ISLAND_NAMES):
@@ -194,6 +204,54 @@ class IslandPopulationManager:
                 add(candidate, island, arm)
                 if len(rows) > size * 3:
                     raise RuntimeError("could not build a unique island population")
+        return rows
+
+    def phase_control_population(
+        self,
+        incumbent: UnifiedPolicyGenomeV2,
+        *,
+        size: int,
+        seed: int,
+    ) -> list[dict[str, Any]]:
+        """Expand only phase-controller genes around one audited incumbent."""
+        if size < len(ISLAND_NAMES):
+            raise ValueError("population size must be at least four")
+        base = _with_executor(incumbent, self.fixed_executor)
+        rng = random.Random(seed)
+        quotas = _quota(size)
+        rows: list[dict[str, Any]] = []
+        seen: set[UnifiedPolicyGenomeV2] = set()
+
+        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> None:
+            genome = _with_executor(genome, self.fixed_executor)
+            if genome in seen:
+                return
+            seen.add(genome)
+            rows.append({
+                "genome_id": len(rows), "island_id": island,
+                "source_arm": arm, "generation": 0, "genome": asdict(genome),
+            })
+
+        def mutate_phase() -> UnifiedPolicyGenomeV2:
+            values = asdict(base)
+            values.update({
+                "cash_to_hire_threshold": rng.choice((0, *range(500, 3001, 250))),
+                "cash_to_land_threshold": rng.choice((0, *range(1000, 4001, 250))),
+                "livestock_expansion_condition": rng.choice((0, *range(500, 3501, 250))),
+                "market_hold_condition": rng.choice((0.0, *[round(0.65 + 0.05 * i, 2) for i in range(14)])),
+                "town_demand_switch_threshold": rng.choice((0, *range(7, 25))),
+                "endgame_horizon": rng.choice((0, *range(2, 9))),
+                "workload_per_hand_limit": rng.choice((0, *range(8, 37))),
+            })
+            return _with_executor(repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values)), self.fixed_executor)
+
+        add(base, "transfer", "phase_control_incumbent")
+        for island in ISLAND_NAMES:
+            target = quotas[island]
+            while sum(row["island_id"] == island for row in rows) < target:
+                add(mutate_phase(), island, f"phase_control_{island}")
+                if len(rows) > size * 4:
+                    raise RuntimeError("could not build a unique phase-control population")
         return rows
 
     def next_population(
