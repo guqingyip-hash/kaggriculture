@@ -84,16 +84,46 @@ def main() -> None:
     parser.add_argument("--per-category", type=int, default=4)
     parser.add_argument("--seeds", type=int, default=8)
     parser.add_argument("--start-seed", type=int, default=50000)
+    parser.add_argument(
+        "--profiles",
+        nargs="+",
+        default=list(PROFILES),
+        choices=PROFILES,
+        help="Execution profiles to compare; E2 remains the required baseline.",
+    )
+    parser.add_argument(
+        "--include-incumbent-review",
+        type=Path,
+        help="Optional completed LLM-review artifact whose audited incumbent is appended to the panel.",
+    )
     parser.add_argument("--environment-version", default="kaggle-environments-1.32.7")
     args = parser.parse_args()
     if args.per_category < 1 or args.seeds < 1:
         parser.error("--per-category and --seeds must be positive")
+    if "E2_transport_chain" not in args.profiles:
+        parser.error("--profiles must include E2_transport_chain as the matched baseline")
 
     source = json.loads(args.aggregate.read_text(encoding="utf-8"))
     rows = source.get("rows", [])
     if not rows:
         raise ValueError("aggregate contains no policies")
     panel = select_panel(rows, args.per_category)
+    if args.include_incumbent_review:
+        review = json.loads(args.include_incumbent_review.read_text(encoding="utf-8"))
+        incumbent = review.get("audit", {}).get("incumbent", {})
+        genome = incumbent.get("genome")
+        policy_id = incumbent.get("genome_id")
+        if not isinstance(genome, dict) or policy_id is None:
+            raise ValueError("incumbent review does not contain an audited incumbent genome")
+        incumbent_id = f"incumbent_{policy_id}"
+        if all(str(row["policy_id"]) != incumbent_id for row in panel):
+            panel.append({
+                "policy_id": incumbent_id,
+                "genome": genome,
+                "mean_score": float(incumbent.get("score", 0.0)),
+                "execution_panel_category": "audited_incumbent",
+                "source": "llm_review_audited_incumbent",
+            })
     seeds = list(range(args.start_seed, args.start_seed + args.seeds))
     jobs = [
         {
@@ -103,7 +133,7 @@ def main() -> None:
             "executor_profile": profile,
             "seed": seed,
         }
-        for row in panel for profile in PROFILES for seed in seeds
+        for row in panel for profile in args.profiles for seed in seeds
     ]
     domains = {
         profile: asdict(ResearchDomainKey(
@@ -114,14 +144,14 @@ def main() -> None:
             objective_version="own_cash_v1",
             environment_version=args.environment_version,
         ))
-        for profile in PROFILES
+        for profile in args.profiles
     }
     output = {
         "manifest_schema": "execution_matched_v1",
         "source_aggregate": str(args.aggregate.resolve()),
         "source_aggregate_sha256": file_sha256(args.aggregate),
         "baseline_executor": "E2_transport_chain",
-        "profiles": list(PROFILES),
+        "profiles": list(args.profiles),
         "categories": list(CATEGORIES),
         "seeds": seeds,
         "policy_count": len(panel),
