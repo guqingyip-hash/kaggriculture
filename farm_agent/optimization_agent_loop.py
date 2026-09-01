@@ -24,6 +24,37 @@ STAGES = (
 )
 
 
+@dataclass(frozen=True)
+class ExperimentRoute:
+    """One causally clean experiment family selected by a change request."""
+
+    change_layer: str
+    experiment_family: str
+    fixed_layers: tuple[str, ...]
+
+
+def route_change(change: dict[str, Any]) -> ExperimentRoute:
+    """Map one validated LLM request to its only permitted experiment family.
+
+    ``search_space`` expands a *future* search family; it never changes a
+    policy by itself.  A phase-control expansion is therefore a phase-only
+    experiment, whereas the remaining supported groups are macro-only.
+    """
+    layer = str(change.get("change_layer", ""))
+    if layer == "macro":
+        return ExperimentRoute(layer, "macro_control", ("phase", "execution"))
+    if layer == "phase":
+        return ExperimentRoute(layer, "phase_control", ("macro", "execution"))
+    if layer == "execution":
+        return ExperimentRoute(layer, "execution_matched", ("macro", "phase"))
+    if layer == "search_space":
+        groups = set(change.get("search_space", {}).get("gene_groups", ()))
+        family = "phase_control" if groups == {"phase_control"} else "macro_control"
+        fixed = ("macro", "execution") if family == "phase_control" else ("phase", "execution")
+        return ExperimentRoute(layer, family, fixed)
+    raise ValueError("cannot route an unknown change layer")
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 

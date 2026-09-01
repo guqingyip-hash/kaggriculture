@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from farm_agent.optimization_agent_loop import OptimizationLoopState
+from farm_agent.optimization_agent_loop import OptimizationLoopState, route_change
 
 
 class OptimizationAgentLoopStateTests(unittest.TestCase):
@@ -56,6 +56,13 @@ class OptimizationAgentLoopStateTests(unittest.TestCase):
         state.audit_cycle({"complete": False, "agent_error_turns": 0, "max_real_score": 200_000})
         self.assertEqual(state.stage, "paused")
         self.assertEqual(state.stop_reason, "incomplete_real_rollouts")
+
+    def test_routes_are_causally_isolated(self):
+        self.assertEqual(route_change({"change_layer": "macro"}).fixed_layers, ("phase", "execution"))
+        self.assertEqual(route_change({"change_layer": "phase"}).experiment_family, "phase_control")
+        self.assertEqual(route_change({"change_layer": "execution"}).fixed_layers, ("macro", "phase"))
+        route = route_change({"change_layer": "search_space", "search_space": {"gene_groups": ["phase_control"]}})
+        self.assertEqual((route.experiment_family, route.fixed_layers), ("phase_control", ("macro", "execution")))
 
 
 if __name__ == "__main__":
