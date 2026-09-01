@@ -36,27 +36,15 @@ class OptimizationAgentLoopStateTests(unittest.TestCase):
         state.audit_cycle({"complete": True, "agent_error_turns": 0, "max_real_score": 120_000})
         self.assertEqual(state.stage, "review_cycle")
 
-    def test_audit_stops_for_real_150k_peak_or_stable_heldout_120k(self):
+    def test_audit_uses_150k_as_a_fine_search_signal_without_early_stop(self):
         state = OptimizationLoopState("loop", "runs/loop")
         state.set_pending_change(self.phase_change())
         state.register_cycle(self.cycle())
         state.register_cycle_result({"status": "completed"})
         state.audit_cycle({"complete": True, "agent_error_turns": 0, "max_real_score": 150_000})
-        self.assertEqual(state.stage, "stopped")
-        self.assertEqual(state.stop_reason, "real_zero_error_peak_score_at_least_150000")
+        self.assertEqual(state.stage, "review_cycle")
+        self.assertEqual(state.search_mode, "fine")
 
-        stable = OptimizationLoopState("stable", "runs/stable")
-        stable.set_pending_change(self.phase_change())
-        stable.register_cycle({**self.cycle(), "cycle_id": "stable-cycle"})
-        stable.register_cycle_result({"status": "completed"})
-        stable.audit_cycle({
-            "complete": True,
-            "agent_error_turns": 0,
-            "max_real_score": 130_000,
-            "heldout": {"complete": True, "agent_error_turns": 0, "seed_count": 40, "mean_score": 120_000},
-        })
-        self.assertEqual(stable.stage, "stopped")
-        self.assertEqual(stable.stop_reason, "stable_heldout_mean_score_at_least_120000")
 
     def test_checkpoint_resumes_at_exact_stage(self):
         with tempfile.TemporaryDirectory() as directory:

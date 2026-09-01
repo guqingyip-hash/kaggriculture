@@ -47,11 +47,30 @@ def _bootstrap_change(review_path: Path) -> dict[str, Any]:
     return change
 
 
+def _variation_policy_name(state: OptimizationLoopState) -> str:
+    """Coarse-to-fine schedule for one 20-cycle research period."""
+    if state.search_mode == "fine":
+        return "fine_v1"
+    if state.iteration < 5:
+        return "explore_v1"
+    if state.iteration < 12:
+        return "balanced_v1"
+    if state.iteration < 18:
+        return "fine_v1"
+    return "verify_v1"
+
+
 def _cycle_record(state: OptimizationLoopState, output_dir: Path, change: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     route = route_change(change)
     cycle_dir = output_dir / f"cycle_{state.iteration:04d}_{route.experiment_family}"
     cycle_dir.mkdir(parents=True, exist_ok=True)
-    parameters: dict[str, Any] = {"rollout_workers": args.workers, "change_layer": route.change_layer, "experiment_family": route.experiment_family}
+    parameters: dict[str, Any] = {
+        "rollout_workers": args.workers,
+        "change_layer": route.change_layer,
+        "experiment_family": route.experiment_family,
+        "variation_policy": _variation_policy_name(state),
+        "search_mode": state.search_mode,
+    }
     budget_values = {
         "macro_r1": args.macro_r1, "macro_r2": args.macro_r2,
         "execution_r1": args.execution_r1, "execution_r2": args.execution_r2,
@@ -331,7 +350,7 @@ def main() -> int:
     parser.add_argument("--loop-id", default="optimization-agent")
     parser.add_argument("--bootstrap-review", type=Path)
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--max-cycles", type=int, default=1, help="Use 0 for no controller-side cycle limit.")
+    parser.add_argument("--max-cycles", type=int, default=20, help="One bounded research period; use 0 only for explicit unlimited research.")
     parser.add_argument("--macro-r1", type=int, default=1000); parser.add_argument("--macro-r2", type=int, default=500)
     parser.add_argument("--execution-r1", type=int, default=10); parser.add_argument("--execution-r2", type=int, default=10)
     parser.add_argument("--seeds", type=int, default=2); parser.add_argument("--start-seed", type=int, default=73000); parser.add_argument("--seed-stride", type=int, default=100)
@@ -408,6 +427,10 @@ def main() -> int:
                     continue
                 state.stage, state.stop_reason = "paused", f"review_adapter_error:{type(exc).__name__}"
                 state.event("safe_pause", reason=state.stop_reason, message=str(exc)); state.checkpoint(state_path); _status(status_path, state)
+    if state.stage not in {"paused", "stopped"} and args.max_cycles > 0 and state.iteration >= args.max_cycles:
+        state.stage, state.stop_reason = "stopped", "research_period_completed_20_cycles"
+        state.event("period_stop_gate_triggered", completed_cycles=state.iteration)
+        state.checkpoint(state_path); _status(status_path, state)
     print(json.dumps({"state": str(state_path), "status": state.stage, "reason": state.stop_reason}, ensure_ascii=False))
     return 0
 

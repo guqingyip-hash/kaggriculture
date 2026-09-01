@@ -78,6 +78,7 @@ class OptimizationLoopState:
     current_cycle: dict[str, Any] | None = None
     completed_cycles: list[dict[str, Any]] = field(default_factory=list)
     best_real_evidence: dict[str, Any] | None = None
+    search_mode: str = "annealed"
     stop_reason: str | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     updated_at: str = field(default_factory=_now)
@@ -139,9 +140,7 @@ class OptimizationLoopState:
         self,
         evidence: dict[str, Any],
         *,
-        peak_stop_score: float = 150_000.0,
-        stable_stop_score: float = 120_000.0,
-        stable_minimum_seeds: int = 40,
+        peak_signal_score: float = 150_000.0,
     ) -> None:
         if self.stage != "audit_cycle" or self.current_cycle is None:
             raise ValueError("audit requires a completed active cycle")
@@ -158,25 +157,9 @@ class OptimizationLoopState:
         previous_best = float((self.best_real_evidence or {}).get("max_real_score", float("-inf")))
         if score >= previous_best:
             self.best_real_evidence = evidence
-        if score >= peak_stop_score:
-            self.stage, self.stop_reason = "stopped", "real_zero_error_peak_score_at_least_150000"
-            self.event("stop_gate_triggered", score=score)
-            return
-        heldout = evidence.get("heldout", {})
-        if (
-            isinstance(heldout, dict)
-            and bool(heldout.get("complete", False))
-            and int(heldout.get("agent_error_turns", -1)) == 0
-            and int(heldout.get("seed_count", 0)) >= stable_minimum_seeds
-            and float(heldout.get("mean_score", float("-inf"))) >= stable_stop_score
-        ):
-            self.stage, self.stop_reason = "stopped", "stable_heldout_mean_score_at_least_120000"
-            self.event(
-                "stable_stop_gate_triggered",
-                mean_score=float(heldout["mean_score"]),
-                seed_count=int(heldout["seed_count"]),
-            )
-            return
+        if score >= peak_signal_score and self.search_mode != "fine":
+            self.search_mode = "fine"
+            self.event("peak_signal_enter_fine_search", score=score)
         self.stage = "review_cycle"
         self.event("audit_passed", max_real_score=score)
 

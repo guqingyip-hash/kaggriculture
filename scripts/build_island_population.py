@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
+from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager, variation_policy_by_name
 from farm_agent.unified_genome_v2 import SCHEMA_VERSION, unified_genome_v2_from_dict
 
 
@@ -44,8 +44,10 @@ def main() -> None:
         help="Completed LLM review whose audited incumbent seeds a macro-only population.",
     )
     parser.add_argument("--fixed-executor", default="E2_transport_chain")
+    parser.add_argument("--variation-policy", default="balanced_v1")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    variation_policy = variation_policy_by_name(args.variation_policy)
     if args.size < len(ISLAND_NAMES):
         parser.error(f"--size must be at least {len(ISLAND_NAMES)}")
 
@@ -67,7 +69,7 @@ def main() -> None:
         if not isinstance(genome, dict):
             parser.error("phase-only review has no audited incumbent genome")
         phase_incumbent = unified_genome_v2_from_dict(genome)
-        rows = manager.phase_control_population(phase_incumbent, size=args.size, seed=args.seed)
+        rows = manager.phase_control_population(phase_incumbent, size=args.size, seed=args.seed, variation_policy=variation_policy)
     elif args.macro_only_incumbent_review:
         if args.source_labels or args.llm_genome_patch:
             parser.error("--macro-only-incumbent-review cannot be combined with transfer inputs")
@@ -76,7 +78,7 @@ def main() -> None:
         if not isinstance(genome, dict):
             parser.error("macro-only review has no audited incumbent genome")
         macro_incumbent = unified_genome_v2_from_dict(genome)
-        rows = manager.macro_control_population(macro_incumbent, size=args.size, seed=args.seed)
+        rows = manager.macro_control_population(macro_incumbent, size=args.size, seed=args.seed, variation_policy=variation_policy)
     else:
         rows = manager.initial_population(
             args.size,
@@ -91,6 +93,11 @@ def main() -> None:
         "seed": args.seed,
         "size": len(rows),
         "fixed_executor": args.fixed_executor,
+        "variation_policy": args.variation_policy,
+        "variation_arm_counts": {
+            arm: sum(arm in row["source_arm"] for row in rows)
+            for arm in variation_policy.quotas(args.size)
+        },
         "islands": list(ISLAND_NAMES),
         "island_counts": {
             island: sum(row["island_id"] == island for row in rows)

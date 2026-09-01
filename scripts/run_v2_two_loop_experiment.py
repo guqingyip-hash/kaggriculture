@@ -80,6 +80,7 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
     seed_count = len(manifest.seeds)
     opponents = _opponents(manifest)
     rollout_workers = int(parameters.get("rollout_workers", 8))
+    variation_policy = str(parameters.get("variation_policy", "balanced_v1"))
     if rollout_workers < 1:
         raise ValueError("parameters.rollout_workers must be positive")
 
@@ -93,9 +94,9 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         llm_patch = parameters.get("llm_genome_patch")
         if not population.exists():
             if phase_review:
-                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--phase-only-incumbent-review", str(phase_review), "--output", str(population))
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--phase-only-incumbent-review", str(phase_review), "--output", str(population))
             elif macro_review:
-                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--macro-only-incumbent-review", str(macro_review), "--output", str(population))
+                _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--macro-only-incumbent-review", str(macro_review), "--output", str(population))
             elif llm_patch:
                 _run("scripts/build_island_population.py", "--size", str(manifest.budget.macro_r1_candidates), "--seed", str(start_seed), "--fixed-executor", manifest.fixed_executor_id, "--llm-genome-patch", str(llm_patch), "--output", str(population))
             elif source and source.exists():
@@ -121,9 +122,9 @@ def run_round(round_name: str, manifest: CycleManifest, state: CycleState) -> Ro
         labels_r2 = out / "macro_r2_labels.jsonl"
         surrogate_r2 = out / "macro_r2_surrogate.json"
         if parameters.get("phase_only_incumbent_review"):
-            _run("scripts/evolve_phase_control_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+            _run("scripts/evolve_phase_control_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--output", str(population))
         elif parameters.get("macro_only_incumbent_review"):
-            _run("scripts/evolve_macro_control_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
+            _run("scripts/evolve_macro_control_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--fixed-executor", manifest.fixed_executor_id, "--variation-policy", variation_policy, "--output", str(population))
         else:
             _run("scripts/evolve_island_population.py", str(labels), str(surrogate), "--size", str(manifest.budget.macro_r2_candidates), "--seed", str(start_seed + 1), "--generation", "1", "--fixed-executor", manifest.fixed_executor_id, "--output", str(population))
         _assert_fixed_executor(population, manifest.fixed_executor_id)

@@ -10,7 +10,7 @@ genes.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, fields
 import random
 from typing import Any, Iterable
 
@@ -31,6 +31,66 @@ ISLAND_NAMES = (
     "crop_market",
     "exploration",
 )
+
+
+@dataclass(frozen=True)
+class VariationPolicy:
+    """Immutable per-cycle allocation for candidate-generation mechanisms."""
+
+    local_mutation: int = 40
+    recombination: int = 25
+    random_exploration: int = 20
+    boundary_stress: int = 10
+    transfer_guided: int = 5
+
+    def validate(self) -> None:
+        values = asdict(self)
+        if any(not isinstance(value, int) or value < 0 for value in values.values()):
+            raise ValueError("variation weights must be non-negative integers")
+        if sum(values.values()) != 100:
+            raise ValueError("variation weights must sum to 100")
+
+    def quotas(self, size: int) -> dict[str, int]:
+        if size < 1:
+            raise ValueError("variation population size must be positive")
+        self.validate()
+        values = asdict(self)
+        result = {name: size * weight // 100 for name, weight in values.items()}
+        remainder = size - sum(result.values())
+        ranked = sorted(values, key=lambda name: (size * values[name] % 100, values[name]), reverse=True)
+        for name in ranked[:remainder]:
+            result[name] += 1
+        return result
+
+
+BALANCED_VARIATION_POLICY = VariationPolicy()
+
+
+def variation_policy_by_name(name: str) -> VariationPolicy:
+    policies = {
+        "explore_v1": VariationPolicy(25, 20, 30, 20, 5),
+        "balanced_v1": BALANCED_VARIATION_POLICY,
+        "fine_v1": VariationPolicy(55, 25, 10, 5, 5),
+        "verify_v1": VariationPolicy(65, 20, 5, 5, 5),
+    }
+    try:
+        return policies[name]
+    except KeyError as error:
+        raise ValueError("unknown variation policy: " + name) from error
+
+
+def annealed_variation_policy(iteration: int, *, period: int = 20) -> VariationPolicy:
+    """Use coarse-to-fine search while retaining an escape route at every stage."""
+    if period != 20:
+        raise ValueError("the current annealing schedule is defined for a 20-cycle period")
+    position = iteration % period
+    if position < 5:
+        return VariationPolicy(25, 20, 30, 20, 5)
+    if position < 12:
+        return VariationPolicy(40, 30, 15, 10, 5)
+    if position < 18:
+        return VariationPolicy(55, 25, 10, 5, 5)
+    return VariationPolicy(65, 20, 5, 5, 5)
 
 # This is deliberately separate from the general mutation operator.  A
 # phase-only experiment must preserve every macro and execution field so its
@@ -227,6 +287,7 @@ class IslandPopulationManager:
         size: int,
         seed: int,
         parent_genomes: Iterable[UnifiedPolicyGenomeV2] = (),
+        variation_policy: VariationPolicy = BALANCED_VARIATION_POLICY,
     ) -> list[dict[str, Any]]:
         """Expand only phase-controller genes around one audited incumbent."""
         if size < len(ISLAND_NAMES):
@@ -234,39 +295,67 @@ class IslandPopulationManager:
         base = _with_executor(incumbent, self.fixed_executor)
         parents = [base, *(_with_executor(parent, self.fixed_executor) for parent in parent_genomes)]
         rng = random.Random(seed)
-        quotas = _quota(size)
+        arm_quotas = variation_policy.quotas(size)
         rows: list[dict[str, Any]] = []
         seen: set[UnifiedPolicyGenomeV2] = set()
 
-        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> None:
+        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> bool:
             genome = _with_executor(genome, self.fixed_executor)
             if genome in seen:
-                return
+                return False
             seen.add(genome)
             rows.append({
                 "genome_id": len(rows), "island_id": island,
                 "source_arm": arm, "generation": 0, "genome": asdict(genome),
             })
+            return True
 
-        def mutate_phase() -> UnifiedPolicyGenomeV2:
+        phase_choices = {
+            "cash_to_hire_threshold": (0, *range(500, 3001, 250)),
+            "cash_to_land_threshold": (0, *range(1000, 4001, 250)),
+            "livestock_expansion_condition": (0, *range(500, 3501, 250)),
+            "market_hold_condition": (0.0, *[round(0.65 + 0.05 * i, 2) for i in range(14)]),
+            "town_demand_switch_threshold": (0, *range(7, 25)),
+            "endgame_horizon": (0, *range(2, 9)),
+            "workload_per_hand_limit": (0, *range(8, 37)),
+        }
+
+        def random_phase(parent: UnifiedPolicyGenomeV2, *, count: int | None = None) -> UnifiedPolicyGenomeV2:
             values = asdict(rng.choice(parents))
-            values.update({
-                "cash_to_hire_threshold": rng.choice((0, *range(500, 3001, 250))),
-                "cash_to_land_threshold": rng.choice((0, *range(1000, 4001, 250))),
-                "livestock_expansion_condition": rng.choice((0, *range(500, 3501, 250))),
-                "market_hold_condition": rng.choice((0.0, *[round(0.65 + 0.05 * i, 2) for i in range(14)])),
-                "town_demand_switch_threshold": rng.choice((0, *range(7, 25))),
-                "endgame_horizon": rng.choice((0, *range(2, 9))),
-                "workload_per_hand_limit": rng.choice((0, *range(8, 37))),
-            })
+            names = list(phase_choices)
+            if count is None:
+                selected = names
+            else:
+                selected = rng.sample(names, min(count, len(names)))
+            for name in selected:
+                values[name] = rng.choice(phase_choices[name])
             return _with_executor(repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values)), self.fixed_executor)
 
-        add(base, "transfer", "phase_control_incumbent")
-        for island in ISLAND_NAMES:
-            target = quotas[island]
-            while sum(row["island_id"] == island for row in rows) < target:
-                add(mutate_phase(), island, f"phase_control_{island}")
-                if len(rows) > size * 4:
+        def candidate(arm: str) -> UnifiedPolicyGenomeV2:
+            parent = rng.choice(parents)
+            if arm == "local_mutation":
+                return random_phase(parent, count=rng.choice((1, 1, 2)))
+            if arm == "recombination":
+                other = rng.choice(parents); values = asdict(parent); other_values = asdict(other)
+                for name in PHASE_CONTROL_FIELDS:
+                    values[name] = rng.choice((values[name], other_values[name]))
+                return _with_executor(repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values)), self.fixed_executor)
+            if arm == "boundary_stress":
+                return random_phase(parent, count=rng.choice((5, 6, 7)))
+            if arm == "transfer_guided":
+                return random_phase(parent, count=1)
+            return random_phase(parent)
+
+        arm_counts: dict[str, int] = {name: 0 for name in arm_quotas}
+        if add(base, "transfer", "phase_control_transfer_guided"):
+            arm_counts["transfer_guided"] = 1
+        index = 0
+        for arm, target in arm_quotas.items():
+            while arm_counts[arm] < target:
+                if add(candidate(arm), ISLAND_NAMES[index % len(ISLAND_NAMES)], f"phase_control_{arm}"):
+                    arm_counts[arm] += 1
+                index += 1
+                if index > size * 40:
                     raise RuntimeError("could not build a unique phase-control population")
         return rows
 
@@ -277,6 +366,7 @@ class IslandPopulationManager:
         size: int,
         seed: int,
         parent_genomes: Iterable[UnifiedPolicyGenomeV2] = (),
+        variation_policy: VariationPolicy = BALANCED_VARIATION_POLICY,
     ) -> list[dict[str, Any]]:
         """Expand only macro genes, preserving phase and execution controls.
 
@@ -290,39 +380,68 @@ class IslandPopulationManager:
         base = _with_executor(incumbent, self.fixed_executor)
         parents = [base, *(_with_executor(parent, self.fixed_executor) for parent in parent_genomes)]
         rng = random.Random(seed)
-        quotas = _quota(size)
+        arm_quotas = variation_policy.quotas(size)
         rows: list[dict[str, Any]] = []
         seen: set[UnifiedPolicyGenomeV2] = set()
 
-        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> None:
+        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> bool:
             genome = _with_executor(genome, self.fixed_executor)
             if genome in seen:
-                return
+                return False
             seen.add(genome)
             rows.append({
                 "genome_id": len(rows), "island_id": island,
                 "source_arm": arm, "generation": 0, "genome": asdict(genome),
             })
+            return True
 
-        def mutate_macro() -> UnifiedPolicyGenomeV2:
-            parent = rng.choice(parents)
+        def macro_from_random(parent: UnifiedPolicyGenomeV2, probability: float) -> UnifiedPolicyGenomeV2:
             values = asdict(parent)
             sampled = asdict(random_unified_genome_v2(rng))
             # Blend local and global moves.  The fixed-layer copy below is
             # what gives the experiment its causal isolation guarantee.
             for field_name in MACRO_CONTROL_FIELDS:
-                if rng.random() < 0.65:
+                if rng.random() < probability:
                     values[field_name] = sampled[field_name]
+            if all(values[name] == getattr(parent, name) for name in MACRO_CONTROL_FIELDS):
+                field_name = rng.choice(MACRO_CONTROL_FIELDS)
+                # Re-draw until this operator produces a true mutation.
+                while sampled[field_name] == getattr(parent, field_name):
+                    sampled = asdict(random_unified_genome_v2(rng))
+                values[field_name] = sampled[field_name]
             for field_name in PHASE_CONTROL_FIELDS + EXECUTION_CONTROL_FIELDS:
                 values[field_name] = getattr(base, field_name)
             return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
 
-        add(base, "transfer", "macro_control_incumbent")
-        for island in ISLAND_NAMES:
-            target = quotas[island]
-            while sum(row["island_id"] == island for row in rows) < target:
-                add(mutate_macro(), island, f"macro_control_{island}")
-                if len(rows) > size * 6:
+        def candidate(arm: str) -> UnifiedPolicyGenomeV2:
+            parent = rng.choice(parents)
+            if arm == "local_mutation":
+                return macro_from_random(parent, 0.12)
+            if arm == "recombination":
+                other = rng.choice(parents); values = asdict(parent); other_values = asdict(other)
+                for name in MACRO_CONTROL_FIELDS:
+                    values[name] = rng.choice((values[name], other_values[name]))
+                if all(values[name] == getattr(parent, name) for name in MACRO_CONTROL_FIELDS):
+                    return macro_from_random(parent, 0.20)
+                for name in PHASE_CONTROL_FIELDS + EXECUTION_CONTROL_FIELDS:
+                    values[name] = getattr(base, name)
+                return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
+            if arm == "boundary_stress":
+                return macro_from_random(parent, 0.85)
+            if arm == "transfer_guided":
+                return macro_from_random(parent, 0.30)
+            return macro_from_random(parent, 0.65)
+
+        arm_counts: dict[str, int] = {name: 0 for name in arm_quotas}
+        if add(base, "transfer", "macro_control_transfer_guided"):
+            arm_counts["transfer_guided"] = 1
+        index = 0
+        for arm, target in arm_quotas.items():
+            while arm_counts[arm] < target:
+                if add(candidate(arm), ISLAND_NAMES[index % len(ISLAND_NAMES)], f"macro_control_{arm}"):
+                    arm_counts[arm] += 1
+                index += 1
+                if index > size * 60:
                     raise RuntimeError("could not build a unique macro-control population")
         return rows
 
