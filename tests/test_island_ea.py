@@ -3,7 +3,10 @@
 import unittest
 from dataclasses import asdict
 
-from farm_agent.island_ea import ISLAND_NAMES, IslandPopulationManager
+from farm_agent.island_ea import (
+    EXECUTION_CONTROL_FIELDS, ISLAND_NAMES, MACRO_CONTROL_FIELDS,
+    PHASE_CONTROL_FIELDS, IslandPopulationManager,
+)
 from farm_agent.unified_genome_v2 import (
     BASELINE_UNIFIED_GENOME_V2,
     UnifiedPolicyGenomeV2,
@@ -65,6 +68,22 @@ class IslandEATests(unittest.TestCase):
         self.assertEqual(len(seeded), 1)
         self.assertEqual(seeded[0]["island_id"], "transfer")
         self.assertEqual(seeded[0]["genome"]["target_cows"], 4)
+
+    def test_macro_population_keeps_phase_and_execution_fields_fixed(self):
+        base = UnifiedPolicyGenomeV2(**{
+            **asdict(BASELINE_UNIFIED_GENOME_V2),
+            "cash_to_hire_threshold": 750,
+            "transport_priority_from_day": 13,
+            "productive_hours_per_unit": 26,
+        })
+        rows = IslandPopulationManager().macro_control_population(base, size=20, seed=91)
+        self.assertEqual(len(rows), 20)
+        fixed = set(PHASE_CONTROL_FIELDS + EXECUTION_CONTROL_FIELDS)
+        self.assertTrue(set(MACRO_CONTROL_FIELDS).isdisjoint(fixed))
+        for row in rows:
+            values = row["genome"]
+            for name in fixed:
+                self.assertEqual(values[name], getattr(base, name), name)
 
 
 if __name__ == "__main__":

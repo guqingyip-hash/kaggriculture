@@ -38,6 +38,11 @@ def main() -> None:
         type=Path,
         help="Completed LLM review whose audited incumbent seeds a phase-only population.",
     )
+    parser.add_argument(
+        "--macro-only-incumbent-review",
+        type=Path,
+        help="Completed LLM review whose audited incumbent seeds a macro-only population.",
+    )
     parser.add_argument("--fixed-executor", default="E2_transport_chain")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -47,6 +52,7 @@ def main() -> None:
     manager = IslandPopulationManager(fixed_executor=args.fixed_executor)
     proposal_genomes = []
     phase_incumbent = None
+    macro_incumbent = None
     if args.llm_genome_patch:
         proposal = json.loads(args.llm_genome_patch.read_text(encoding="utf-8"))
         patch = proposal.get("genome_patch")
@@ -54,7 +60,7 @@ def main() -> None:
             parser.error("--llm-genome-patch has no validated candidate_genome")
         proposal_genomes.append(unified_genome_v2_from_dict(patch["candidate_genome"]))
     if args.phase_only_incumbent_review:
-        if args.source_labels or args.llm_genome_patch:
+        if args.source_labels or args.llm_genome_patch or args.macro_only_incumbent_review:
             parser.error("--phase-only-incumbent-review cannot be combined with transfer inputs")
         review = json.loads(args.phase_only_incumbent_review.read_text(encoding="utf-8"))
         genome = review.get("audit", {}).get("incumbent", {}).get("genome")
@@ -62,6 +68,15 @@ def main() -> None:
             parser.error("phase-only review has no audited incumbent genome")
         phase_incumbent = unified_genome_v2_from_dict(genome)
         rows = manager.phase_control_population(phase_incumbent, size=args.size, seed=args.seed)
+    elif args.macro_only_incumbent_review:
+        if args.source_labels or args.llm_genome_patch:
+            parser.error("--macro-only-incumbent-review cannot be combined with transfer inputs")
+        review = json.loads(args.macro_only_incumbent_review.read_text(encoding="utf-8"))
+        genome = review.get("audit", {}).get("incumbent", {}).get("genome")
+        if not isinstance(genome, dict):
+            parser.error("macro-only review has no audited incumbent genome")
+        macro_incumbent = unified_genome_v2_from_dict(genome)
+        rows = manager.macro_control_population(macro_incumbent, size=args.size, seed=args.seed)
     else:
         rows = manager.initial_population(
             args.size,
@@ -86,6 +101,10 @@ def main() -> None:
         "phase_only_incumbent_review": (
             str(args.phase_only_incumbent_review.resolve())
             if args.phase_only_incumbent_review else None
+        ),
+        "macro_only_incumbent_review": (
+            str(args.macro_only_incumbent_review.resolve())
+            if args.macro_only_incumbent_review else None
         ),
         "rows": rows,
     }

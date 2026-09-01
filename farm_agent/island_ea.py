@@ -10,7 +10,7 @@ genes.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, fields
 import random
 from typing import Any, Iterable
 
@@ -40,6 +40,20 @@ PHASE_CONTROL_FIELDS = (
     "livestock_expansion_condition", "market_hold_condition",
     "town_demand_switch_threshold", "endgame_horizon",
     "workload_per_hand_limit",
+)
+
+# Execution fields are deliberately excluded from macro experiments.  The
+# compiler reads them directly, so allowing them to drift would make a claimed
+# "macro" improvement impossible to attribute.
+EXECUTION_CONTROL_FIELDS = (
+    "executor_profile",
+    "transport_priority_from_day",
+    "productive_hours_per_unit",
+    "persistent_task_bonus",
+)
+MACRO_CONTROL_FIELDS = tuple(
+    item.name for item in fields(UnifiedPolicyGenomeV2)
+    if item.name not in PHASE_CONTROL_FIELDS + EXECUTION_CONTROL_FIELDS
 )
 
 
@@ -254,6 +268,62 @@ class IslandPopulationManager:
                 add(mutate_phase(), island, f"phase_control_{island}")
                 if len(rows) > size * 4:
                     raise RuntimeError("could not build a unique phase-control population")
+        return rows
+
+    def macro_control_population(
+        self,
+        incumbent: UnifiedPolicyGenomeV2,
+        *,
+        size: int,
+        seed: int,
+        parent_genomes: Iterable[UnifiedPolicyGenomeV2] = (),
+    ) -> list[dict[str, Any]]:
+        """Expand only macro genes, preserving phase and execution controls.
+
+        We sample values from the declared V2 macro domain, then copy them
+        into one audited incumbent.  This is intentionally stricter than the
+        general island initializer: all non-macro fields are byte-for-byte
+        equal after genome repair.
+        """
+        if size < len(ISLAND_NAMES):
+            raise ValueError("population size must be at least four")
+        base = _with_executor(incumbent, self.fixed_executor)
+        parents = [base, *(_with_executor(parent, self.fixed_executor) for parent in parent_genomes)]
+        rng = random.Random(seed)
+        quotas = _quota(size)
+        rows: list[dict[str, Any]] = []
+        seen: set[UnifiedPolicyGenomeV2] = set()
+
+        def add(genome: UnifiedPolicyGenomeV2, island: str, arm: str) -> None:
+            genome = _with_executor(genome, self.fixed_executor)
+            if genome in seen:
+                return
+            seen.add(genome)
+            rows.append({
+                "genome_id": len(rows), "island_id": island,
+                "source_arm": arm, "generation": 0, "genome": asdict(genome),
+            })
+
+        def mutate_macro() -> UnifiedPolicyGenomeV2:
+            parent = rng.choice(parents)
+            values = asdict(parent)
+            sampled = asdict(random_unified_genome_v2(rng))
+            # Blend local and global moves.  The fixed-layer copy below is
+            # what gives the experiment its causal isolation guarantee.
+            for field_name in MACRO_CONTROL_FIELDS:
+                if rng.random() < 0.65:
+                    values[field_name] = sampled[field_name]
+            for field_name in PHASE_CONTROL_FIELDS + EXECUTION_CONTROL_FIELDS:
+                values[field_name] = getattr(base, field_name)
+            return repair_unified_genome_v2(UnifiedPolicyGenomeV2(**values))
+
+        add(base, "transfer", "macro_control_incumbent")
+        for island in ISLAND_NAMES:
+            target = quotas[island]
+            while sum(row["island_id"] == island for row in rows) < target:
+                add(mutate_macro(), island, f"macro_control_{island}")
+                if len(rows) > size * 6:
+                    raise RuntimeError("could not build a unique macro-control population")
         return rows
 
     def next_population(
