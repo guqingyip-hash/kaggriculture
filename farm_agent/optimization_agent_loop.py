@@ -135,7 +135,14 @@ class OptimizationLoopState:
             self.stop_reason = str(result.get("stop_reason") or f"cycle_{status}")
         self.event("cycle_finished", status=status)
 
-    def audit_cycle(self, evidence: dict[str, Any], *, stop_score: float = 120_000.0) -> None:
+    def audit_cycle(
+        self,
+        evidence: dict[str, Any],
+        *,
+        peak_stop_score: float = 150_000.0,
+        stable_stop_score: float = 120_000.0,
+        stable_minimum_seeds: int = 40,
+    ) -> None:
         if self.stage != "audit_cycle" or self.current_cycle is None:
             raise ValueError("audit requires a completed active cycle")
         if int(evidence.get("agent_error_turns", -1)) != 0:
@@ -151,9 +158,24 @@ class OptimizationLoopState:
         previous_best = float((self.best_real_evidence or {}).get("max_real_score", float("-inf")))
         if score >= previous_best:
             self.best_real_evidence = evidence
-        if score >= stop_score:
-            self.stage, self.stop_reason = "stopped", "real_zero_error_score_at_least_120000"
+        if score >= peak_stop_score:
+            self.stage, self.stop_reason = "stopped", "real_zero_error_peak_score_at_least_150000"
             self.event("stop_gate_triggered", score=score)
+            return
+        heldout = evidence.get("heldout", {})
+        if (
+            isinstance(heldout, dict)
+            and bool(heldout.get("complete", False))
+            and int(heldout.get("agent_error_turns", -1)) == 0
+            and int(heldout.get("seed_count", 0)) >= stable_minimum_seeds
+            and float(heldout.get("mean_score", float("-inf"))) >= stable_stop_score
+        ):
+            self.stage, self.stop_reason = "stopped", "stable_heldout_mean_score_at_least_120000"
+            self.event(
+                "stable_stop_gate_triggered",
+                mean_score=float(heldout["mean_score"]),
+                seed_count=int(heldout["seed_count"]),
+            )
             return
         self.stage = "review_cycle"
         self.event("audit_passed", max_real_score=score)

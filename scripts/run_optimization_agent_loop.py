@@ -113,10 +113,16 @@ def _evidence(record: dict[str, Any]) -> dict[str, Any]:
         result = _read(Path(record["output_dir"]) / "execution_r2_aggregate.json")
         labels = Path(record["output_dir"]) / "execution_r2_labels.jsonl"
         values = [json.loads(line) for line in labels.read_text(encoding="utf-8").splitlines() if line.strip()]
+        heldout = {
+            "complete": bool(result.get("held_out", False)),
+            "agent_error_turns": int(result.get("agent_error_turns", -1)),
+            "seed_count": int(result.get("seeds", 0)),
+            "mean_score": float(result.get("candidate_mean_score", float("-inf"))),
+        }
         return {
             "complete": bool(result.get("complete")), "agent_error_turns": int(result.get("agent_error_turns", -1)),
             "max_real_score": max((float(row["final_score"]) for row in values), default=0.0),
-            "execution_patch": result,
+            "execution_patch": result, "heldout": heldout,
         }
     cycle_state = CycleState.load(Path(record["state_path"]))
     rounds = cycle_state.round_results
@@ -124,7 +130,13 @@ def _evidence(record: dict[str, Any]) -> dict[str, Any]:
     complete = all(name in rounds and rounds[name].get("status") == "completed" for name in required)
     errors = sum(int(rounds.get(name, {}).get("agent_error_turns", 0)) for name in required)
     scores = [float(rounds.get(name, {}).get("metadata", {}).get("max_score", 0.0)) for name in required]
-    return {"complete": complete, "agent_error_turns": errors, "max_real_score": max(scores, default=0.0), "rounds": rounds}
+    return {
+        "complete": complete,
+        "agent_error_turns": errors,
+        "max_real_score": max(scores, default=0.0),
+        "rounds": rounds,
+        "heldout": dict(record.get("heldout", {})),
+    }
 
 
 def _status(path: Path, state: OptimizationLoopState) -> None:
@@ -199,14 +211,26 @@ def _review_change(
     return {"change_request": patch, "artifact": str(path.resolve())}
 
 
-def _is_noop_patch_error(error: Exception) -> bool:
-    """Return true only for a bounded review with no actionable delta.
+def _is_recoverable_llm_request_error(error: Exception) -> bool:
+    """Return true for an LLM proposal that is invalid but safe to retry.
 
-    Invalid fields, schema violations and network failures remain safety pauses.
-    A no-op is different: it is safe to re-ask the Review Agent and, if it
-    still cannot act, schedule a documented exploration-only experiment.
+    Environment failures, missing credentials, missing evidence and network
+    failures remain safety pauses.  Bounded-patch schema failures are a normal
+    language-model formatting error: re-ask once, then use the constrained
+    exploration fallback rather than abandoning an otherwise healthy loop.
     """
-    return isinstance(error, ValueError) and "must contain at least one" in str(error)
+    if not isinstance(error, ValueError):
+        return False
+    message = str(error).lower()
+    recoverable_markers = (
+        "must contain at least one",
+        "llm selected",
+        "genome patch",
+        "phase patch",
+        "execution patch",
+        "search_space",
+    )
+    return any(marker in message for marker in recoverable_markers)
 
 
 def _noop_recovery_review(record: dict[str, Any], error: Exception) -> dict[str, Any]:
@@ -265,7 +289,7 @@ def _run_execution_patch_cycle(record: dict[str, Any], args: argparse.Namespace)
     return {"status": "completed", "stop_reason": None, "completed_rounds": ["execution_r1", "execution_r2"]}
 
 
-def _run_heldout_if_promoted(record: dict[str, Any], args: argparse.Namespace) -> None:
+def _run_heldout_if_promoted(record: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     """Require a 40-seed real revalidation before a macro/phase winner moves on."""
     out = Path(record["output_dir"])
     source = _read(Path(record["source_review_path"]))
@@ -279,11 +303,26 @@ def _run_heldout_if_promoted(record: dict[str, Any], args: argparse.Namespace) -
         )
         if completed.returncode != 0:
             _write(out / "heldout_not_triggered.json", {"reason": "no_r2_mean_above_incumbent", "incumbent_mean_score": incumbent_score, "detail": completed.stderr[-1000:]})
-            return
+            return {"complete": False, "triggered": False, "reason": "no_r2_mean_above_incumbent"}
     command = [sys.executable, "scripts/collect_unified_v2_rollouts.py", str(population), "--opponents", *args.opponents,
                "--seeds", str(args.heldout_seeds), "--start-seed", str(args.start_seed + 50_000), "--output", str(labels), "--resume", "--workers", str(args.workers), "--single-balanced-seat"]
     subprocess.run(command, cwd=ROOT, check=True)
     subprocess.run([sys.executable, "scripts/aggregate_unified_v2_rollouts.py", str(labels), "--minimum-seeds", str(args.heldout_seeds), "--output", str(report)], cwd=ROOT, check=True)
+    aggregate = _read(report)
+    rows = aggregate.get("rows", [])
+    if len(rows) != 1:
+        raise ValueError("held-out aggregation must contain exactly one promoted candidate")
+    top = rows[0]
+    return {
+        "complete": True,
+        "triggered": True,
+        "agent_error_turns": 0,
+        "seed_count": int(top["seed_count"]),
+        "mean_score": float(top["mean_score"]),
+        "worst_seed_score": float(top["worst_seed_score"]),
+        "best_seed_score": float(top["best_seed_score"]),
+        "report_path": str(report.resolve()),
+    }
 
 
 def main() -> int:
@@ -334,7 +373,7 @@ def main() -> int:
                 result = TwoLoopResearchOrchestrator(runner=run_round).run_cycle(manifest, state=old, state_path=Path(record["state_path"]))
                 if result.status == "completed":
                     try:
-                        _run_heldout_if_promoted(record, args)
+                        record["heldout"] = _run_heldout_if_promoted(record, args)
                     except Exception as exc:
                         state.register_cycle_result({"status": "paused", "stop_reason": f"heldout_exception:{type(exc).__name__}", "completed_rounds": result.completed_rounds})
                         state.event("safe_pause", reason="heldout_exception", message=str(exc))
@@ -349,7 +388,7 @@ def main() -> int:
                 review = _review_change(state.current_cycle or {}, (state.current_cycle or {}).get("evidence", {}), ROOT / ".env")
                 state.complete_review(review); state.checkpoint(state_path); _status(status_path, state)
             except Exception as exc:
-                if _is_noop_patch_error(exc):
+                if _is_recoverable_llm_request_error(exc):
                     try:
                         review = _review_change(
                             state.current_cycle or {},
@@ -357,14 +396,14 @@ def main() -> int:
                             ROOT / ".env",
                             retry_reason=str(exc),
                         )
-                        state.event("review_noop_recovered_by_llm", message=str(exc))
+                        state.event("review_request_recovered_by_llm", message=str(exc))
                     except Exception as retry_exc:
-                        if not _is_noop_patch_error(retry_exc):
+                        if not _is_recoverable_llm_request_error(retry_exc):
                             state.stage, state.stop_reason = "paused", f"review_adapter_error:{type(retry_exc).__name__}"
                             state.event("safe_pause", reason=state.stop_reason, message=str(retry_exc)); state.checkpoint(state_path); _status(status_path, state)
                             continue
                         review = _noop_recovery_review(state.current_cycle or {}, retry_exc)
-                        state.event("review_noop_recovered_by_fallback", message=str(retry_exc))
+                        state.event("review_request_recovered_by_fallback", message=str(retry_exc))
                     state.complete_review(review); state.checkpoint(state_path); _status(status_path, state)
                     continue
                 state.stage, state.stop_reason = "paused", f"review_adapter_error:{type(exc).__name__}"
