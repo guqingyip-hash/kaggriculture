@@ -1,13 +1,12 @@
 param(
-    [string]$OutputDir = "runs\optimization_agent_loop",
-    [string]$BootstrapReview = "runs\execution_incumbent_e2e6_20260901\llm_review_after_incumbent.json",
+    [string]$OutputDir = "runs\optimization_agent_v3_1",
     [int]$Workers = 8
 )
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $PSScriptRoot
-$Python = Join-Path $Root ".venv\Scripts\python.exe"
-if (-not (Test-Path -LiteralPath $Python)) { throw "Virtual environment Python not found: $Python" }
-if (-not (Test-Path -LiteralPath (Join-Path $Root $BootstrapReview))) { throw "Bootstrap review not found: $BootstrapReview" }
-& $Python (Join-Path $PSScriptRoot "run_optimization_agent_loop.py") --output-dir $OutputDir --bootstrap-review $BootstrapReview --max-cycles 0 --workers $Workers
-exit $LASTEXITCODE
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$python = Join-Path $projectRoot ".venv\Scripts\python.exe"
+$script = Join-Path $projectRoot "scripts\run_alternating_v3_1_loop.py"
+$logDir = Join-Path $projectRoot $OutputDir
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+& $python $script --output-dir $logDir --workers $Workers

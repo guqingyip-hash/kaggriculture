@@ -116,6 +116,11 @@ class EpisodeMemory:
     # chain halfway through.
     compiled_phase_index: int = 0
     task_queue: PersistentTaskQueue = field(default_factory=PersistentTaskQueue)
+    # V4 state is deliberately opaque so legacy agents do not depend on the
+    # experimental compiler/executor implementation.
+    v4_strategy_memory: Any | None = None
+    v4_execution_memory: Any | None = None
+    v4_allowed_task_kinds: tuple[str, ...] = ()
 
     def reset(self) -> None:
         self.last_step = -1
@@ -145,6 +150,9 @@ class EpisodeMemory:
         self.compiled_stage_name = "unknown"
         self.compiled_phase_index = 0
         self.task_queue.clear()
+        self.v4_strategy_memory = None
+        self.v4_execution_memory = None
+        self.v4_allowed_task_kinds = ()
 
     def confirm_strategy(
         self, desired: str, *, confirmations: int = 3, immediate: bool = False

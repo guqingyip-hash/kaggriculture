@@ -4,7 +4,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .action_chains import chain_priority_multiplier
-from .board import crop_positions, empty_positions, manhattan_distance, weed_positions
+from .board import (
+    animal_positions, crop_positions, empty_positions, manhattan_distance,
+    nearest, shed_access_positions, structure_positions, weed_positions,
+)
 from .economy_model import MARKET_PARAMS, projected_crop_profit
 from .models import Action, FarmPolicy, Position, Tile, animal_plans
 from .routing import next_route_action
@@ -14,6 +17,17 @@ from .routing import next_route_action
 # never extend beyond this final actionable step: work scheduled for a
 # hypothetical "tomorrow" on day 29 is work that can never happen.
 SEASON_LAST_STEP = 30 * 24 - 1
+
+TASK_CHAIN_STEP = {
+    "PLANT": ("CROP_CYCLE", 1), "WATER": ("CROP_CYCLE", 2),
+    "HARVEST": ("CROP_CYCLE", 3), "BUILD_STRUCTURE": ("LIVESTOCK_SETUP", 0),
+    "PICKUP_ANIMAL": ("LIVESTOCK_SETUP", 2), "PLACE_ANIMAL": ("LIVESTOCK_SETUP", 4),
+    "PICKUP_FEED": ("LIVESTOCK_DAILY", 0), "FEED": ("LIVESTOCK_DAILY", 1),
+    "CARE": ("LIVESTOCK_DAILY", 2), "ANIMAL_HARVEST": ("LIVESTOCK_DAILY", 3),
+    "COLLECT_FERTILIZER": ("LIVESTOCK_DAILY", 4),
+    "PICKUP_FERTILIZER": ("FERTILIZER_CYCLE", 0), "FERTILIZE": ("FERTILIZER_CYCLE", 2),
+    "DIG": ("CAPACITY_RECOVERY", 1), "DELIVER_TO_SHED": ("MARKET_RECOVERY", 1),
+}
 
 
 @dataclass(frozen=True)
@@ -29,6 +43,17 @@ class Task:
     # Keeping this on the task lets global matching avoid assigning FEED to a
     # worker that would arrive empty-handed.
     required_item: str | None = None
+    # Delivery, placement and pickup tasks often only make sense for the unit
+    # already carrying the item.  Encoding that fact in the queue prevents a
+    # different worker from being sent to a task it cannot execute.
+    allowed_units: tuple[int, ...] | None = None
+    # V4 semantic chain metadata. Empty values preserve all V3 behaviour.
+    chain_id: str = ""
+    chain_step: int = 0
+    predecessor_effect: str = ""
+    reserved_resource: str = ""
+    completion_predicate: str = "task_disappears"
+    failure_predicate: str = "deadline_expired"
 
 
 @dataclass
@@ -55,6 +80,10 @@ class PersistentTaskQueue:
         hour: int,
         policy: FarmPolicy,
         prices: dict[str, int] | None = None,
+        positions: list[Position] | None = None,
+        inventories: list[dict[str, int]] | None = None,
+        shed: dict[str, int] | None = None,
+        batch_limits: dict[str, int] | None = None,
     ) -> None:
         if day != self.day:
             self.assignments.clear()
@@ -67,6 +96,10 @@ class PersistentTaskQueue:
             hour=hour,
             policy=policy,
             prices=prices or {},
+            positions=positions or (),
+            inventories=inventories or (),
+            shed=shed or {},
+            batch_limits=batch_limits or {},
         )
         self.tasks = {task.task_id: task for task in updated}
         self.assignments = {
@@ -92,8 +125,15 @@ class PersistentTaskQueue:
         deadline_weight: float = 1.0,
         travel_cost_weight: float = 4.0,
         task_switch_penalty: float = 0.0,
+        reservation_retention_bonus: float = 0.0,
         day_end_feasibility_margin: int = 0,
         chain_commitment_hours: int = 0,
+        task_priority_multipliers: dict[str, float] | None = None,
+        unit_task_multipliers: dict[int, dict[str, float]] | None = None,
+        allowed_task_kinds: set[str] | None = None,
+        chain_priority_multipliers: dict[str, float] | None = None,
+        unit_chain_preferences: dict[int, str] | None = None,
+        interrupt_margin: float = 0.0,
     ) -> dict[int, Task]:
         """Globally greedily match the best unit-task edges.
 
@@ -106,6 +146,10 @@ class PersistentTaskQueue:
                 continue
             previous = self.assignments.get(unit)
             for task in self.tasks.values():
+                if allowed_task_kinds is not None and task.kind not in allowed_task_kinds:
+                    continue
+                if task.allowed_units is not None and unit not in task.allowed_units:
+                    continue
                 if task.required_item is not None:
                     inventory = inventories[unit] if inventories and unit < len(inventories) else {}
                     if int(inventory.get(task.required_item, 0)) <= 0:
@@ -129,6 +173,10 @@ class PersistentTaskQueue:
                     continue
                 urgency = 240.0 / (remaining + 1)
                 continuity = persistent_bonus if previous == task.task_id else 0.0
+                reservation_retention = (
+                    reservation_retention_bonus
+                    if previous == task.task_id else 0.0
+                )
                 switching = task_switch_penalty if previous is not None and previous != task.task_id else 0.0
                 started = self.assignment_started_steps.get(unit, current_step)
                 committed = (
@@ -137,13 +185,24 @@ class PersistentTaskQueue:
                 )
                 commitment = 10000.0 if committed else 0.0
                 chain_multiplier = 1.0
-                if value_gated_chains:
+                if task_priority_multipliers is not None:
+                    chain_multiplier = float(task_priority_multipliers.get(task.kind, 1.0))
+                elif value_gated_chains:
                     chain_multiplier = chain_priority_multiplier(task.kind)
+                role_multiplier = float((unit_task_multipliers or {}).get(unit, {}).get(task.kind, 1.0))
+                semantic_chain_multiplier = float((chain_priority_multipliers or {}).get(task.chain_id, 1.0))
+                preferred_chain = (unit_chain_preferences or {}).get(unit)
+                chain_continuity = (
+                    max(0.0, float(interrupt_margin))
+                    if preferred_chain and preferred_chain == task.chain_id else 0.0
+                )
                 utility = (
-                    chain_multiplier * task.value
+                    chain_multiplier * semantic_chain_multiplier * role_multiplier * task.value
                     + deadline_weight * urgency
                     + continuity
+                    + reservation_retention
                     + commitment
+                    + chain_continuity
                     - switching
                     - travel_cost_weight * distance
                 )
@@ -195,8 +254,19 @@ def _task(
     action: tuple[Any, ...],
     crop: str | None = None,
     required_item: str | None = None,
+    allowed_units: tuple[int, ...] | None = None,
+    task_suffix: str = "",
+    chain_id: str = "",
+    chain_step: int = 0,
+    predecessor_effect: str = "",
+    reserved_resource: str = "",
+    completion_predicate: str = "task_disappears",
+    failure_predicate: str = "deadline_expired",
 ) -> Task:
+    if not chain_id:
+        chain_id, chain_step = TASK_CHAIN_STEP.get(kind, ("", 0))
     suffix = f":{crop}" if crop else ""
+    suffix += f":{task_suffix}" if task_suffix else ""
     return Task(
         task_id=f"{kind}:{target[0]}:{target[1]}{suffix}",
         kind=kind,
@@ -206,6 +276,13 @@ def _task(
         action=action,
         crop=crop,
         required_item=required_item,
+        allowed_units=allowed_units,
+        chain_id=chain_id,
+        chain_step=chain_step,
+        predecessor_effect=predecessor_effect,
+        reserved_resource=reserved_resource,
+        completion_predicate=completion_predicate,
+        failure_predicate=failure_predicate,
     )
 
 
@@ -217,10 +294,40 @@ def generate_tasks(
     hour: int,
     policy: FarmPolicy,
     prices: dict[str, int],
+    positions: tuple[Position, ...] | list[Position] = (),
+    inventories: tuple[dict[str, int], ...] | list[dict[str, int]] = (),
+    shed: dict[str, int] | None = None,
+    batch_limits: dict[str, int] | None = None,
 ) -> list[Task]:
     tasks: list[Task] = []
     end_of_day = day * 24 + 23
+    stored = shed or {}
+    limits = batch_limits or {}
     crop_plans = {plan.crop: plan for plan in policy.crops}
+
+    # V3.1 logistics chain: every carrying unit receives an explicit return
+    # task.  Unlike the old eligibility trick, DELIVER_TO_SHED participates in
+    # the same value/deadline/role matching as every productive task.
+    shed_slots = shed_access_positions(len(tiles)) if tiles else []
+    for unit, inventory in enumerate(inventories):
+        carried_units = sum(max(0, int(quantity)) for quantity in inventory.values())
+        carried_value = sum(
+            max(0, int(quantity)) * int(prices.get(product, MARKET_PARAMS.get(product, (0,))[0]))
+            for product, quantity in inventory.items()
+        )
+        transport_batch = max(1, int(limits.get("transport_batch_size", 1)))
+        if carried_value <= 0 or not shed_slots or (carried_units < transport_batch and hour < 22):
+            continue
+        position = positions[unit] if unit < len(positions) else shed_slots[unit % len(shed_slots)]
+        target = min(shed_slots, key=lambda slot: manhattan_distance(position, slot))
+        tasks.append(_task(
+            "DELIVER_TO_SHED", target,
+            deadline=end_of_day,
+            value=max(80.0, float(carried_value)),
+            action=("DROP",),
+            allowed_units=(unit,),
+            task_suffix=f"unit{unit}",
+        ))
     for y, row in enumerate(tiles):
         for x, tile in enumerate(row):
             if not isinstance(tile, dict):
@@ -268,6 +375,87 @@ def generate_tasks(
         if plan.target_count > 0
     }
     product_for_animal = {"GOOSE": "EGG", "COW": "MILK", "SHEEP": "WOOL"}
+
+    # V3.1 construction and animal-placement chain.  These used to exist only
+    # in fallback planning, so a busy global queue could indefinitely defer
+    # the capital expenditure required by an otherwise valid macro strategy.
+    available_empty = empty_positions(tiles)
+    planned_structure_targets: set[Position] = set()
+    for plan in plans_by_animal.values():
+        structures = structure_positions(tiles, plan.structure)
+        missing = max(0, plan.target_count - len(structures))
+        for target in available_empty:
+            if missing <= 0:
+                break
+            if target in planned_structure_targets:
+                continue
+            planned_structure_targets.add(target)
+            missing -= 1
+            tasks.append(_task(
+                "BUILD_STRUCTURE", target,
+                deadline=min(SEASON_LAST_STEP, plan.last_purchase_day * 24 + 23),
+                value=220.0,
+                action=(f"BUILD_{plan.structure}",),
+                crop=plan.structure,
+            ))
+
+    for unit, inventory in enumerate(inventories):
+        position = positions[unit] if unit < len(positions) else (0, 0)
+        for animal, plan in plans_by_animal.items():
+            if int(inventory.get(animal, 0)) <= 0:
+                continue
+            targets = structure_positions(tiles, plan.structure, occupied=False)
+            target = nearest(position, targets)
+            if target is not None:
+                tasks.append(_task(
+                    "PLACE_ANIMAL", target,
+                    deadline=min(SEASON_LAST_STEP, plan.last_purchase_day * 24 + 23),
+                    value=260.0,
+                    action=("PLACE", animal),
+                    crop=animal,
+                    allowed_units=(unit,),
+                ))
+
+    if shed_slots:
+        pickup_target = shed_slots[0]
+        for animal, plan in plans_by_animal.items():
+            unplaced = max(0, plan.target_count - len(animal_positions(tiles, animal)))
+            has_space = bool(structure_positions(tiles, plan.structure, occupied=False))
+            if unplaced > 0 and has_space and int(stored.get(animal, 0)) > 0:
+                tasks.append(_task(
+                    "PICKUP_ANIMAL", pickup_target,
+                    deadline=min(SEASON_LAST_STEP, plan.last_purchase_day * 24 + 23),
+                    value=240.0,
+                    action=("PICKUP", animal),
+                    crop=animal,
+                ))
+        hungry_count = sum(
+            1 for row in tiles for tile in row
+            if isinstance(tile, dict) and "animal" in tile and not tile.get("fed_today", False)
+        )
+        if hungry_count and int(stored.get("WHEAT", 0)) > 0:
+            tasks.append(_task(
+                "PICKUP_FEED", pickup_target,
+                deadline=end_of_day,
+                value=180.0,
+                action=("PICKUP", "WHEAT", min(
+                    hungry_count, int(stored["WHEAT"]),
+                    max(1, int(limits.get("feed_batch_size", hungry_count))),
+                    max(1, int(limits.get("pickup_batch_size", hungry_count))),
+                )),
+                crop="WHEAT",
+            ))
+        if policy.fertilizer.enabled and int(stored.get("FERTILIZER", 0)) > 0:
+            tasks.append(_task(
+                "PICKUP_FERTILIZER", pickup_target,
+                deadline=end_of_day,
+                value=120.0,
+                action=("PICKUP", "FERTILIZER", min(
+                    int(stored.get("FERTILIZER", 0)),
+                    max(1, int(limits.get("fertilizer_batch_size", 1))),
+                )),
+                crop="FERTILIZER",
+            ))
     for y, row in enumerate(tiles):
         for x, tile in enumerate(row):
             if not isinstance(tile, dict) or "animal" not in tile:

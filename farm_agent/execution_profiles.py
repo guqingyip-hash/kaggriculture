@@ -17,7 +17,9 @@ from .execution_genome import (
     E6_RESERVATION_WORKLOAD,
     E7_GUARDED_LATE_CHAIN,
     ExecutionGenome,
+    ExecutionGenomeV3,
     execution_options,
+    execution_options_v3,
 )
 from .planning import assign_unit_actions
 from .state import AgentState
@@ -125,6 +127,26 @@ class GenomeExecutionProfile(SchedulingProfile):
         self._execution = execution_options(genome)
 
 
+class V3GenomeExecutionProfile(SchedulingProfile):
+    """A custom profile whose mixed execution genome is fully auditable."""
+
+    def __init__(self, profile_id: str, genome: ExecutionGenomeV3) -> None:
+        super().__init__(
+            profile_id,
+            global_tasks=True,
+            deadlines=True,
+            reservations=True,
+            transport=True,
+            value_chains=True,
+            transport_from_day=0,
+            quadrants=False,
+            workload_hiring=False,
+        )
+        self.version = "execution-plugin-v3-mixed-genome"
+        self.genome = genome
+        self._execution = execution_options_v3(genome)
+
+
 class PhaseGatedGenomeExecutionProfile(SchedulingProfile):
     """Retain the established executor early, then enable a bounded late profile."""
 
@@ -220,3 +242,10 @@ def execution_profile_from_genome(
 ) -> ExecutionPlugin:
     """Create an unregistered profile for controlled EA evaluation."""
     return GenomeExecutionProfile(profile_id, genome)
+
+
+def execution_profile_from_genome_v3(
+    genome: ExecutionGenomeV3, *, profile_id: str = "E_v3_custom",
+) -> ExecutionPlugin:
+    """Create an unregistered mixed execution plugin for EA evaluation."""
+    return V3GenomeExecutionProfile(profile_id, genome)

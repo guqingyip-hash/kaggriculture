@@ -50,6 +50,7 @@ def act_with_policy(
             unlocked_quadrants=state.unlocked_quadrants,
             opponent_crops=opponent_crops,
             animal_purchases_today=memory.animal_purchases_today,
+            current_hand_count=max(0, len(state.positions) - 1),
         ),
     }
     validated = validate_submission(

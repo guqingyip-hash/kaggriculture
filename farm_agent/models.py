@@ -74,6 +74,7 @@ class LandPlan:
     last_purchase_day: int = 29
     minimum_productive_occupancy: float = 0.0
     seed_budget_after_purchase: int = 0
+    maximum_purchase_budget: int = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -98,8 +99,17 @@ class ExecutionOptions:
     persistent_task_bonus: float | None = None
     transport_value_threshold: float = 0.0
     reservation_strength: float = 1.0
+    # Continuous retention value for an already-reserved task target.  This
+    # gives V3.1 a real numeric reservation effect rather than a threshold.
+    reservation_retention_bonus: float = 0.0
     day_end_feasibility_margin: int = 0
     chain_commitment_hours: int = 0
+    # V3 execution genes.  They are immutable and declarative so the planner
+    # remains the sole component that emits primitive Kaggriculture actions.
+    # Empty/default values reproduce the established V2 executor exactly.
+    task_priority_multipliers: tuple[tuple[str, float], ...] = ()
+    worker_role_mode: str = "generalist"
+    interrupt_policy: str = "legacy"
 
 
 DEFAULT_EXECUTION = ExecutionOptions()
@@ -141,6 +151,8 @@ class FarmPolicy:
     global_task_scheduling: bool = False
     persistent_task_bonus: float = 30.0
     execution: ExecutionOptions = DEFAULT_EXECUTION
+    # Optional total workforce target. None preserves legacy daily-cap logic.
+    target_hands: int | None = None
 
 
 def animal_plans(policy: FarmPolicy) -> tuple[AnimalPlan, ...]:

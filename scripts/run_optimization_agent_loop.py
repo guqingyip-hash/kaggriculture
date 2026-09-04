@@ -443,4 +443,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # V3.1 retains this established public entry point while delegating to the
+    # V3 macro/execution dispatcher.  The legacy V2 path remains available for
+    # reproducing its historical experiments.
+    if "--v3-alternating" in sys.argv:
+        sys.argv.remove("--v3-alternating")
+        from scripts.run_alternating_v3_1_loop import main as run_v3_main
+        raise SystemExit(run_v3_main())
     raise SystemExit(main())

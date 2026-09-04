@@ -158,6 +158,7 @@ def market_actions(
     unlocked_quadrants: tuple[str, ...] | list[str] = ("NW",),
     opponent_crops: dict[str, int] | None = None,
     animal_purchases_today: dict[str, int] | None = None,
+    current_hand_count: int = 0,
 ) -> list[Action]:
     """Build an ordered market queue under one shared cash budget."""
     orders: list[Action] = []
@@ -167,6 +168,11 @@ def market_actions(
     useful_hand_limit = estimated_required_hands(
         tiles=tiles, seeds=seeds, money=money, policy=policy
     )
+    if policy.target_hands is not None:
+        useful_hand_limit = min(
+            useful_hand_limit,
+            max(0, int(policy.target_hands) - max(0, int(current_hand_count))),
+        )
 
     def affordable_quantity(cost: int, requested: int) -> int:
         spendable = max(0, remaining_money - operating_reserve)
@@ -211,6 +217,7 @@ def market_actions(
     if (
         unlocked_count < max(1, min(4, policy.land.target_quadrants))
         and extra_index < len(LAND_PRICES)
+        and LAND_PRICES[extra_index] <= policy.land.maximum_purchase_budget
         and day >= policy.land.earliest_purchase_day
         and day <= policy.land.last_purchase_day
         and productive_occupancy >= policy.land.minimum_productive_occupancy

@@ -30,8 +30,10 @@ from .models import (
 )
 from .routing import next_route_action
 from .quadrants import assign_worker_quadrants, prefer_quadrant
+from .quadrants import QUADRANTS
 from .economics import fibonacci_hire_cost, market_actions, should_hire
 from .tasks import PersistentTaskQueue
+from .execution_genome import worker_task_multipliers
 
 
 def _route(tiles: list[list[Tile]], current: Position, target: Position) -> Action:
@@ -315,6 +317,14 @@ def assign_unit_actions(
     hour: int = 0,
     task_queue: PersistentTaskQueue | None = None,
     execution: ExecutionOptions | None = None,
+    allowed_task_kinds: set[str] | None = None,
+    chain_priority_multipliers: dict[str, float] | None = None,
+    unit_chain_preferences: dict[int, str] | None = None,
+    unit_task_multipliers_override: dict[int, dict[str, float]] | None = None,
+    interrupt_margin: float = 0.0,
+    fallback_to_local: bool = True,
+    task_generation_options: dict[str, int] | None = None,
+    quadrant_assignment_mode: str | None = None,
 ) -> list[Action]:
     execution = execution or policy.execution
     ledger = SchedulingLedger.from_state(seeds, shed)
@@ -328,6 +338,10 @@ def assign_unit_actions(
             hour=hour,
             policy=policy,
             prices=prices or {},
+            positions=positions,
+            inventories=inventories,
+            shed=shed,
+            batch_limits=task_generation_options,
         )
         eligible_units = None
         if execution.transport_priority:
@@ -370,8 +384,20 @@ def assign_unit_actions(
             deadline_weight=execution.deadline_weight,
             travel_cost_weight=execution.travel_cost_weight,
             task_switch_penalty=execution.task_switch_penalty,
+            reservation_retention_bonus=execution.reservation_retention_bonus,
             day_end_feasibility_margin=execution.day_end_feasibility_margin,
             chain_commitment_hours=execution.chain_commitment_hours,
+            task_priority_multipliers=(
+                dict(execution.task_priority_multipliers)
+                if execution.task_priority_multipliers else None
+            ),
+            unit_task_multipliers=(unit_task_multipliers_override or worker_task_multipliers(
+                execution.worker_role_mode, len(positions),
+            )),
+            allowed_task_kinds=allowed_task_kinds,
+            chain_priority_multipliers=chain_priority_multipliers,
+            unit_chain_preferences=unit_chain_preferences,
+            interrupt_margin=interrupt_margin,
         )
         if execution.reserve_targets:
             # Fallback planning must see targets already claimed globally;
@@ -379,10 +405,12 @@ def assign_unit_actions(
             ledger.reserved_targets.update(
                 task.target for task in global_assignments.values()
             )
-    quadrant_assignments = (
-        assign_worker_quadrants(tiles, len(positions))
-        if policy.quadrant_scheduling else [None] * len(positions)
-    )
+    if not policy.quadrant_scheduling or quadrant_assignment_mode == "nearest":
+        quadrant_assignments = [None] * len(positions)
+    elif quadrant_assignment_mode == "fixed":
+        quadrant_assignments = [None, *(QUADRANTS[(index - 1) % len(QUADRANTS)] for index in range(1, len(positions)))]
+    else:
+        quadrant_assignments = assign_worker_quadrants(tiles, len(positions))
 
     for index, position in enumerate(positions):
         task = global_assignments.get(index)
@@ -416,7 +444,7 @@ def assign_unit_actions(
                 planned_plants=ledger.planned_plants,
                 planned_builds=ledger.planned_builds,
                 preferred_quadrant=quadrant_assignments[index],
-            )
+            ) if fallback_to_local else UnitPlan(["PASS"])
         actions.append(unit_plan.action)
         ledger.commit(unit_plan)
     return actions
